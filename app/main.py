@@ -10,7 +10,7 @@ import secrets
 import time as time_module
 import uuid
 from contextlib import asynccontextmanager
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from urllib.parse import quote, urlsplit
 
@@ -129,13 +129,12 @@ async def lifespan(app: FastAPI):
         log.warning("Tesseract nicht gefunden – Gewicht nur manuell erfassbar")
     tasks = []
     if telegram.enabled():
-        tasks = [
-            asyncio.create_task(telegram.poll_loop(), name="telegram-poll"),
-            asyncio.create_task(telegram.reminder_loop(), name="telegram-reminder"),
-        ]
-        log.info("Telegram-Tasks gestartet")
+        tasks.append(asyncio.create_task(telegram.poll_loop(), name="telegram-poll"))
+    if telegram.enabled() or zentrale.enabled():
+        tasks.append(asyncio.create_task(telegram.reminder_loop(), name="telegram-reminder"))
+        log.info("Erinnerungs-Tasks gestartet")
     else:
-        log.warning("SUPBOT_TELEGRAM_TOKEN fehlt – nur Weboberfläche aktiv")
+        log.warning("SUPBOT_TELEGRAM_TOKEN und Zentrale fehlen – nur Weboberfläche aktiv")
     if config.AUTHGATE_CHECK_URL:
         log.info("Login über authgate (%s)", config.AUTHGATE_CHECK_URL)
     elif not config.WEB_PASSWORD:
@@ -334,6 +333,7 @@ async def today_page(request: Request, day: str | None = None):
         streak=services.streak(),
         low=services.low_stock(db.get_int_setting("low_stock_days", 10)),
         weight_summary=weight_summary,
+        weight_day=weight.day_status(current),
     )
 
 
@@ -614,6 +614,7 @@ async def settings_page(request: Request, sent: str | None = None):
         sent=sent,
         tz=config.TZ_NAME,
         boxes=list(zip(services.BOX_KEYS, services.WEEKDAY_LONG)),
+        weight_today=weight.day_status(db.today()),
     )
 
 
@@ -641,6 +642,38 @@ async def settings_save(
 async def settings_display(confetti: str = Form("0")):
     db.set_setting("confetti", "1" if confetti == "1" else "0")
     return RedirectResponse("/einstellungen", status_code=303)
+
+
+@app.post("/einstellungen/gewicht")
+async def settings_weight_reminder(request: Request):
+    form = await request.form()
+    enabled = "1" if form.get("weight_reminder_enabled") else "0"
+    raw_time = str(form.get("weight_reminder_time") or "08:00").strip()
+    parsed = services.parse_hhmm(raw_time, time(8, 0))
+    time_value = f"{parsed.hour:02d}:{parsed.minute:02d}"
+    raw_until = str(form.get("weight_reminder_until") or "23:00").strip()
+    parsed_until = services.parse_hhmm(raw_until, time(23, 0))
+    until_value = f"{parsed_until.hour:02d}:{parsed_until.minute:02d}"
+    days = "".join(sorted(d for d in form.getlist("weight_reminder_weekdays") if d in "1234567")) or "1234567"
+    db.set_setting("weight_reminder_enabled", enabled)
+    db.set_setting("weight_reminder_time", time_value)
+    db.set_setting("weight_reminder_until", until_value)
+    db.set_setting("weight_reminder_weekdays", days)
+    return RedirectResponse("/einstellungen", status_code=303)
+
+
+@app.post("/gewicht/ueberspringen")
+async def weight_skip_day(day: str = Form(""), skip: str = Form("1")):
+    try:
+        day_s = weight.valid_day(day.strip() or None)
+    except ValueError:
+        day_s = db.today().isoformat()
+    target = date.fromisoformat(day_s)
+    do_skip = skip != "0"
+    weight.set_skipped(target, do_skip)
+    if do_skip:
+        await telegram.close_weight_reminder(telegram.chat_id(), target)
+    return RedirectResponse("/" if target == db.today() else f"/?day={day_s}", status_code=303)
 
 
 @app.post("/einstellungen/slot")
@@ -778,6 +811,7 @@ async def api_weight_save(request: Request):
         ocr_confidence=payload.get("ocr_confidence"),
         image_path=token,
     )
+    await telegram.close_weight_reminder(telegram.chat_id(), date.fromisoformat(day))
     rows = weight.list_all()
     return {"measurement": row, "stats": weight.stats(rows)}
 

@@ -101,6 +101,17 @@ CREATE TABLE IF NOT EXISTS measurements (
     updated_at     TEXT    NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_measurements_day ON measurements(day DESC);
+
+-- Status der Gewichtserinnerung je Tag
+CREATE TABLE IF NOT EXISTS weight_reminders (
+    day           TEXT    PRIMARY KEY,                        -- YYYY-MM-DD
+    sent_count    INTEGER NOT NULL DEFAULT 0,
+    last_sent     TEXT,
+    snooze_until  TEXT,
+    skipped       INTEGER NOT NULL DEFAULT 0,                 -- fuer heute uebersprungen
+    message_id    INTEGER,                                    -- letzte Telegram-Erinnerung
+    zentrale_open INTEGER NOT NULL DEFAULT 0                  -- Erinnerung steht offen in der Zentrale
+);
 """
 
 # Spalten, die nach der ersten Version dazugekommen sind: (Tabelle, Spalte, Typ)
@@ -121,6 +132,10 @@ DEFAULT_SETTINGS = {
     "update_offset": "0",
     "last_stock_warning": "",
     "confetti": "1",                 # Konfetti, wenn der Tag komplett ist
+    "weight_reminder_enabled": "1",  # Extra-Punkt "Gewicht hinterlegen"
+    "weight_reminder_time": "08:00", # Standard: morgens nuechtern
+    "weight_reminder_until": "23:00", # danach keine Gewichtserinnerung mehr
+    "weight_reminder_weekdays": "1234567",
 }
 
 DEFAULT_SLOTS = [

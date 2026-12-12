@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta
 
 import httpx
 
-from . import config, db, services, zentrale
+from . import config, db, services, weight, zentrale
 
 log = logging.getLogger("supbot.telegram")
 
@@ -225,10 +225,130 @@ async def close_finished_reminders(chat: str, now: datetime) -> None:
         await close_reminder(chat, date.fromisoformat(row["day"]), row["slot_id"])
 
 
+# --------------------------------------------------------------------------
+# Gewichtserinnerung ("Gewicht hinterlegen")
+# --------------------------------------------------------------------------
+def _fmt_kg(value: float) -> str:
+    return f"{float(value):.1f}".replace(".", ",")
+
+
+def weight_url() -> str | None:
+    return f"{config.PUBLIC_URL}/gewicht" if config.PUBLIC_URL else None
+
+
+def weight_tag(day: date) -> str:
+    return f"weight-{day.isoformat()}"
+
+
+def weight_message(day: date, when: str, nag: int = 0) -> str:
+    head = "⚖️" if nag == 0 else "🔁"
+    lines = [f"{head} <b>Gewicht hinterlegen</b> – {esc(when)} Uhr"]
+    if nag:
+        lines[0] += f"  <i>(Erinnerung {nag + 1})</i>"
+    lines.append("")
+    lines.append("Kurz auf die Waage und Foto machen.")
+    last = weight.latest()
+    if last:
+        last_day = date.fromisoformat(last["day"]).strftime("%d.%m.")
+        lines.append(f"<i>Zuletzt: {_fmt_kg(last['weight_kg'])} kg ({last_day})</i>")
+    return "\n".join(lines)
+
+
+def weight_keyboard(day: date, snoozed: bool = False) -> list:
+    row1 = []
+    url = weight_url()
+    if url:
+        row1.append({"text": "📷 Gewicht hinterlegen", "url": url})
+    if not snoozed:
+        row1.append({"text": f"⏰ Später ({SNOOZE_MIN} Min)", "callback_data": f"weight:snooze:{SNOOZE_MIN}"})
+    row2 = [{"text": "⏭️ Heute überspringen", "callback_data": f"weight:skip:{day.isoformat()}"}]
+    return [row for row in (row1, row2) if row]
+
+
+def weight_notice(day: date, when: str, nag: int = 0) -> dict:
+    title = f"{'⚖️' if nag == 0 else '🔁'} Gewicht hinterlegen – {when} Uhr"
+    if nag:
+        title += f" (Erinnerung {nag + 1})"
+    lines = ["Kurz auf die Waage und Foto machen."]
+    last = weight.latest()
+    if last:
+        last_day = date.fromisoformat(last["day"]).strftime("%d.%m.")
+        lines.append(f"Zuletzt: {_fmt_kg(last['weight_kg'])} kg ({last_day})")
+    url = weight_url()
+    actions = []
+    if url:
+        actions.append({"id": "weight:open", "title": "📷 Gewicht eintragen", "url": url})
+    actions.append({"id": f"weight:snooze:{SNOOZE_MIN}", "title": f"⏰ Später ({SNOOZE_MIN} Min)"})
+    actions.append({"id": f"weight:skip:{day.isoformat()}", "title": "⏭️ Heute überspringen"})
+    notice: dict = {
+        "title": title,
+        "body": "\n".join(lines),
+        "tag": weight_tag(day),
+        "actions": actions,
+    }
+    if url:
+        notice["url"] = url
+    return notice
+
+
+async def close_weight_reminder(chat: str, day: date, message_id: int | None = None) -> None:
+    """Ersetzt eine offene Gewichtserinnerung durch 'erledigt' oder 'uebersprungen'."""
+    day_s = day.isoformat()
+    measurement = weight.get_day(day_s)
+    state = db.one(
+        "SELECT message_id, zentrale_open, skipped FROM weight_reminders WHERE day = ?",
+        (day_s,),
+    )
+    skipped = bool(state and state["skipped"]) and measurement is None
+    if measurement is None and not skipped:
+        return
+
+    if measurement is not None:
+        when = f" · {measurement['updated_at'][11:16]} Uhr" if measurement.get("updated_at") else ""
+        kg = _fmt_kg(measurement["weight_kg"])
+        tg_text = f"✅ <b>Gewicht hinterlegt</b> · {kg} kg{when}"
+        z_title = f"✅ Gewicht hinterlegt · {kg} kg{when}"
+    else:
+        tg_text = "⏭️ <b>Gewicht hinterlegen</b> für heute übersprungen"
+        z_title = "⏭️ Gewicht für heute übersprungen"
+
+    ids = {message_id, state["message_id"] if state else None} - {None}
+    if chat and enabled():
+        for mid in ids:
+            await bot.edit_text(chat, mid, tg_text)
+    if state and state["zentrale_open"]:
+        await zentrale.notify(z_title, "", tag=weight_tag(day), priority="low", url=weight_url())
+    db.execute(
+        "UPDATE weight_reminders SET message_id = NULL, zentrale_open = 0 WHERE day = ?",
+        (day_s,),
+    )
+
+
+async def close_finished_weight_reminders(chat: str, now: datetime) -> None:
+    since = (now.date() - timedelta(days=1)).isoformat()
+    rows = db.query(
+        "SELECT day FROM weight_reminders "
+        "WHERE (message_id IS NOT NULL OR zentrale_open = 1) AND day >= ?",
+        (since,),
+    )
+    for row in rows:
+        await close_weight_reminder(chat, date.fromisoformat(row["day"]))
+
+
+def snooze_weight(now: datetime, minutes: int) -> None:
+    until = (now + timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    db.execute(
+        "INSERT INTO weight_reminders (day, sent_count, snooze_until) VALUES (?, 0, ?) "
+        "ON CONFLICT(day) DO UPDATE SET snooze_until = excluded.snooze_until",
+        (now.date().isoformat(), until),
+    )
+
+
 def today_text(day: date | None = None) -> str:
     day = day or db.today()
     plan = services.day_plan(day)
-    if not plan:
+    w_status = weight.day_status(day)
+    if not plan and not (w_status["scheduled"] or w_status["done"]):
         return "Für heute ist nichts geplant. Leg dir in der Weboberfläche einen Plan an."
     lines = [f"📋 <b>Plan für {day.strftime('%d.%m.%Y')}</b>", ""]
     for slot in plan:
@@ -239,9 +359,19 @@ def today_text(day: date | None = None) -> str:
             amount = services.fmt_amount(item["amount"])
             lines.append(f"   {tick} {esc(item['supplement_name'])} – {amount} {esc(item['unit'])}")
         lines.append("")
+    if w_status["scheduled"] or w_status["done"]:
+        if w_status["done"]:
+            kg = _fmt_kg(w_status["measurement"]["weight_kg"])
+            lines.append(f"✅ <b>Gewicht hinterlegen</b> – {kg} kg")
+        elif w_status["skipped"]:
+            lines.append(f"⏭️ <b>Gewicht hinterlegen</b> ({esc(w_status['time'])}) – übersprungen")
+        else:
+            lines.append(f"⬜ <b>Gewicht hinterlegen</b> ({esc(w_status['time'])})")
+        lines.append("")
     stats = services.day_stats(day)
-    lines.append(f"<b>{stats['done']}/{stats['total']}</b> erledigt ({stats['percent']} %)")
-    return "\n".join(lines)
+    if stats["total"]:
+        lines.append(f"<b>{stats['done']}/{stats['total']}</b> Supplemente erledigt ({stats['percent']} %)")
+    return "\n".join(lines).strip()
 
 
 def stock_text() -> str:
@@ -378,6 +508,23 @@ async def handle_callback(callback: dict) -> None:
             until = (now + timedelta(minutes=minutes)).strftime("%H:%M")
             text = slot_message(slot) + f"\n\n😴 <i>Ich erinnere dich um {until} Uhr.</i>"
             await bot.edit_text(chat, message_id, text, slot_keyboard(slot_id, now.date(), snoozed=True))
+    elif parts[0] == "weight" and len(parts) == 3 and parts[1] == "snooze":
+        minutes = int(parts[2])
+        snooze_weight(now, minutes)
+        await bot.answer_callback(callback["id"], f"{minutes} Minuten Ruhe 😴")
+        if message_id and weight.get_day(now.date().isoformat()) is None:
+            cfg = weight.reminder_config()
+            until = (now + timedelta(minutes=minutes)).strftime("%H:%M")
+            text = weight_message(now.date(), cfg["time"]) + f"\n\n😴 <i>Ich erinnere dich um {until} Uhr.</i>"
+            await bot.edit_text(chat, message_id, text, weight_keyboard(now.date(), snoozed=True))
+    elif parts[0] == "weight" and len(parts) == 3 and parts[1] == "skip":
+        try:
+            day = date.fromisoformat(parts[2])
+        except ValueError:
+            day = now.date()
+        weight.set_skipped(day, True)
+        await bot.answer_callback(callback["id"], "Für heute übersprungen ⏭️")
+        await close_weight_reminder(chat, day, message_id)
     else:
         await bot.answer_callback(callback["id"])
 
@@ -396,10 +543,31 @@ async def handle_zentrale_action(action: str) -> dict:
             day, slot_id = date.fromisoformat(parts[2]), int(parts[1])
         elif parts[0] == "snooze" and len(parts) == 3:
             slot_id, minutes = int(parts[1]), int(parts[2])
+        elif parts[0] == "weight" and len(parts) == 3 and parts[1] == "snooze":
+            minutes = int(parts[2])
+        elif parts[0] == "weight" and len(parts) == 3 and parts[1] == "skip":
+            day = date.fromisoformat(parts[2])
         else:
             raise ValueError(action)
     except ValueError:
         return {"ok": False, "text": "Unbekannter Knopf"}
+
+    if parts[0] == "weight":
+        if parts[1] == "skip":
+            weight.set_skipped(day, True)
+            db.execute("UPDATE weight_reminders SET zentrale_open = 0 WHERE day = ?", (day.isoformat(),))
+            if chat:
+                await close_weight_reminder(chat, day)
+            return {"ok": True, "text": "Für heute übersprungen ⏭️"}
+
+        snooze_weight(now, minutes)
+        state = db.one("SELECT message_id FROM weight_reminders WHERE day = ?", (now.date().isoformat(),))
+        if chat and enabled() and state and state["message_id"] and weight.get_day(now.date().isoformat()) is None:
+            cfg = weight.reminder_config()
+            until = (now + timedelta(minutes=minutes)).strftime("%H:%M")
+            text = weight_message(now.date(), cfg["time"]) + f"\n\n😴 <i>Ich erinnere dich um {until} Uhr.</i>"
+            await bot.edit_text(chat, state["message_id"], text, weight_keyboard(now.date(), snoozed=True))
+        return {"ok": True, "text": f"{minutes} Minuten Ruhe 😴"}
 
     if parts[0] == "slot":
         services.complete_slot(day, slot_id, "app")
@@ -417,7 +585,7 @@ async def handle_zentrale_action(action: str) -> dict:
         (now.date().isoformat(), slot_id),
     )
     slot = find_slot(now.date(), slot_id)
-    if chat and state and state["message_id"] and slot and not slot["complete"]:
+    if chat and enabled() and state and state["message_id"] and slot and not slot["complete"]:
         until = (now + timedelta(minutes=minutes)).strftime("%H:%M")
         text = slot_message(slot) + f"\n\n😴 <i>Ich erinnere dich um {until} Uhr.</i>"
         await bot.edit_text(chat, state["message_id"], text, slot_keyboard(slot_id, now.date(), snoozed=True))
@@ -439,6 +607,8 @@ def snooze_slot(now: datetime, slot_id: int, minutes: int) -> None:
 def snooze_all(now: datetime, minutes: int) -> None:
     for slot in services.due_slots(now):
         snooze_slot(now, slot["slot_id"], minutes)
+    if weight.is_due(now):
+        snooze_weight(now, minutes)
 
 
 def in_quiet_hours(now: datetime) -> bool:
@@ -492,7 +662,7 @@ async def poll_loop() -> None:
 
 
 async def reminder_loop() -> None:
-    if not enabled():
+    if not enabled() and not zentrale.enabled():
         return
     while True:
         try:
@@ -506,7 +676,7 @@ async def reminder_loop() -> None:
 
 async def check_reminders() -> None:
     chat = chat_id()
-    if not chat:
+    if not (chat and enabled()) and not zentrale.enabled():
         return
     now = db.now()
     interval = db.get_int_setting("reminder_interval_min", 30)
@@ -514,6 +684,7 @@ async def check_reminders() -> None:
     day_s = now.date().isoformat()
 
     await close_finished_reminders(chat, now)
+    await close_finished_weight_reminders(chat, now)
 
     for slot in services.due_slots(now):
         state = db.one(
@@ -538,7 +709,7 @@ async def check_reminders() -> None:
         # Zuerst an die Zentrale (Push mit Knoepfen, ersetzt dort die vorige Erinnerung)
         answer = await zentrale.notify(**slot_notice(slot, now.date(), nag=sent))
         message = None
-        if zentrale.telegram_wanted(answer):
+        if chat and enabled() and zentrale.telegram_wanted(answer):
             message = await bot.send(
                 chat,
                 slot_message(slot, nag=sent),
@@ -565,7 +736,55 @@ async def check_reminders() -> None:
             ),
         )
 
+    await check_weight_reminder(chat, now, interval, max_reminders)
     await check_low_stock(chat, now)
+
+
+async def check_weight_reminder(chat: str, now: datetime, interval: int, max_reminders: int) -> None:
+    if not weight.is_due(now):
+        return
+    day_s = now.date().isoformat()
+    state = db.one("SELECT * FROM weight_reminders WHERE day = ?", (day_s,))
+    sent = state["sent_count"] if state else 0
+
+    if state and state["snooze_until"]:
+        if datetime.fromisoformat(state["snooze_until"]) > now:
+            return
+
+    if sent > 0:
+        # Eigenes Zeitfenster (ab/bis, siehe weight.is_due) statt der allgemeinen Ruhezeit
+        if sent >= max_reminders:
+            return
+        last = datetime.fromisoformat(state["last_sent"]) if state["last_sent"] else None
+        if last and (now - last) < timedelta(minutes=interval):
+            return
+
+    cfg = weight.reminder_config()
+    answer = await zentrale.notify(**weight_notice(now.date(), cfg["time"], nag=sent))
+    message = None
+    if chat and enabled() and zentrale.telegram_wanted(answer):
+        message = await bot.send(
+            chat,
+            weight_message(now.date(), cfg["time"], nag=sent),
+            weight_keyboard(now.date()),
+        )
+        if message and state and state["message_id"]:
+            await bot.delete(chat, state["message_id"])
+    db.execute(
+        "INSERT INTO weight_reminders (day, sent_count, last_sent, snooze_until, skipped, message_id, zentrale_open) "
+        "VALUES (?, 1, ?, NULL, 0, ?, ?) "
+        "ON CONFLICT(day) DO UPDATE SET "
+        "  sent_count = weight_reminders.sent_count + 1, last_sent = excluded.last_sent, "
+        "  snooze_until = NULL, "
+        "  message_id = COALESCE(excluded.message_id, weight_reminders.message_id), "
+        "  zentrale_open = MAX(weight_reminders.zentrale_open, excluded.zentrale_open)",
+        (
+            day_s,
+            now.isoformat(timespec="seconds"),
+            message["message_id"] if message else None,
+            1 if answer is not None else 0,
+        ),
+    )
 
 
 async def check_low_stock(chat: str, now: datetime) -> None:
@@ -593,7 +812,7 @@ async def check_low_stock(chat: str, now: datetime) -> None:
             + (f"\n  {sup['url']}" if sup["url"] else "")
         )
     answer = await zentrale.notify("🛒 Nachbestellen", "\n".join(plain), tag="vorrat")
-    if zentrale.telegram_wanted(answer):
+    if chat and enabled() and zentrale.telegram_wanted(answer):
         await bot.send(chat, "\n".join(lines))
 
 

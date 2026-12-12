@@ -146,9 +146,9 @@
       });
   });
 
-  // Plan-Zeile im Supplement-Formular optisch mitschalten
+  // Plan-Zeile im Supplement-Formular (und Gewichtserinnerung) optisch mitschalten
   document.addEventListener("change", function (event) {
-    var input = event.target.closest('.slot-row input[type="checkbox"][name^="slot_"]');
+    var input = event.target.closest('.slot-row input[type="checkbox"][name^="slot_"], .slot-row input[type="checkbox"][name="weight_reminder_enabled"]');
     if (!input) return;
     input.closest(".slot-row").classList.toggle("on", input.checked);
   });

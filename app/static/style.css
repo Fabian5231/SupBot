@@ -381,6 +381,7 @@ label.inline { flex-direction: row; align-items: center; gap: .45rem; }
 .slot-row.on { border-color: var(--accent-line); background: var(--accent-soft); }
 .slot-row .days { display: flex; gap: .25rem; margin-left: auto; flex-wrap: wrap; }
 .slot-row label.inline input { width: 4.5rem; }
+.slot-row label.inline input[type="time"] { width: auto; }
 .day { position: relative; }
 .day input { position: absolute; opacity: 0; width: 0; height: 0; }
 .day span {
@@ -531,6 +532,20 @@ td a { text-decoration: none; font-weight: 500; }
 .weight-mini .weight-mini-trend { font-size: .95rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
 .weight-mini > .icon { color: var(--muted); margin-left: -.25rem; }
 .weight-mini.empty { padding: 1rem 1.15rem; text-align: left; }
+
+.weight-slot-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap;
+  border-top: 1px solid var(--line); margin-top: .6rem; padding-top: .65rem;
+}
+.weight-slot-link {
+  display: inline-flex; align-items: center; gap: .55rem; flex: 1; min-width: 0;
+  color: inherit; text-decoration: none; font-size: .92rem;
+}
+.weight-slot-link:hover { color: var(--accent); }
+.weight-slot-link > .icon { color: var(--muted); margin-left: auto; }
+.weight-slot-delta { font-weight: 600; font-variant-numeric: tabular-nums; margin-left: .25rem; }
+.weight-skip-form { margin: 0; }
+.weight-skip-form .btn-text { background: none; border: none; padding: .25rem 0; font: inherit; font-size: .84rem; cursor: pointer; }
 
 .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-top: 1.1rem; }
 .tile {
