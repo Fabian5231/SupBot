@@ -65,6 +65,8 @@
     const pad = (n) => String(n).padStart(2, "0");
     return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
   };
+  const paramDay = new URLSearchParams(window.location.search).get("day");
+  const defaultDay = () => (paramDay && /^\d{4}-\d{2}-\d{2}$/.test(paramDay) ? paramDay : todayIso());
   const dayLabel = (day) =>
     parseDay(day).toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "short" });
 
@@ -603,7 +605,7 @@
     state.ocrConfidence = null;
     state.source = "manual";
     $("weight-input").value = "";
-    $("day-input").value = todayIso();
+    $("day-input").value = defaultDay();
     $("crop-stage").hidden = true;
     $("crop-hint").hidden = true;
     $("btn-recognize").hidden = true;
@@ -618,6 +620,6 @@
   document.querySelectorAll("#range button").forEach((b) => {
     b.classList.toggle("active", Number(b.dataset.days) === state.rangeDays);
   });
-  $("day-input").value = todayIso();
+  $("day-input").value = defaultDay();
   refresh().catch((err) => toast(`Laden fehlgeschlagen: ${err.message}`));
 })();

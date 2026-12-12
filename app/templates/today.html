@@ -54,29 +54,66 @@
 {% include "_slot.html" %}
 {% endfor %}
 
-{% if weight_summary %}
-<a class="card weight-mini" href="/gewicht">
-  <div class="grow">
-    <span class="eyebrow">Gewicht · {{ weight_summary.latest_day|de_short }}</span>
-    <div class="weight-mini-value">{{ weight_summary.latest|de_weight }}<small>kg</small></div>
+<section class="card slot weight-slot {{ 'complete' if weight_day.done }}">
+  <header class="slot-head">
+    <div>
+      <h2>Gewicht hinterlegen</h2>
+      <span class="muted">
+        {% if weight_day.done %}
+          {{ weight_day.measurement.weight_kg|de_weight }} kg
+          {%- if weight_day.measurement.updated_at %} · {{ weight_day.measurement.updated_at[11:16] }} Uhr{% endif %}
+        {% elif weight_day.skipped %}
+          {{ weight_day.time }} Uhr · für heute übersprungen
+        {% elif weight_day.scheduled %}
+          {{ weight_day.time }} Uhr · noch offen
+        {% else %}
+          Tagesgewicht
+        {% endif %}
+      </span>
+    </div>
+    {% if weight_day.done %}
+      <span class="pill done">{{ icon("check", 14) }}Erledigt</span>
+    {% elif weight_day.skipped %}
+      <span class="pill">Übersprungen</span>
+    {% else %}
+      <a class="btn small" href="/gewicht{{ '' if is_today else '?day=' ~ day }}">{{ icon("camera", 15) }}{{ 'Wiegen' if is_today else 'Nachtragen' }}</a>
+    {% endif %}
+  </header>
+
+  <div class="weight-slot-foot">
+    <a class="weight-slot-link" href="/gewicht">
+      {% if weight_summary %}
+        <span>
+          {% if weight_day.done %}
+            Verlauf öffnen
+          {% else %}
+            Zuletzt <strong>{{ weight_summary.latest|de_weight }} kg</strong> <span class="muted">({{ weight_summary.latest_day|de_short }})</span>
+          {% endif %}
+        </span>
+        {% if weight_summary.delta7 is not none %}
+          <span class="weight-slot-delta {{ 'up' if weight_summary.delta7 > 0 else 'down' if weight_summary.delta7 < 0 }}">
+            {{ weight_summary.delta7|de_delta }} kg <span class="muted small">7 T</span>
+          </span>
+        {% endif %}
+      {% else %}
+        <span class="muted">Noch kein Eintrag</span>
+      {% endif %}
+      {{ icon("chevron-right", 16) }}
+    </a>
+    {% if is_today and weight_day.scheduled and not weight_day.done %}
+      <form method="post" action="/gewicht/ueberspringen" class="weight-skip-form">
+        <input type="hidden" name="day" value="{{ day }}">
+        {% if weight_day.skipped %}
+          <input type="hidden" name="skip" value="0">
+          <button class="btn-text" type="submit">Wieder erinnern</button>
+        {% else %}
+          <input type="hidden" name="skip" value="1">
+          <button class="btn-text" type="submit">Heute überspringen</button>
+        {% endif %}
+      </form>
+    {% endif %}
   </div>
-  {% if weight_summary.delta7 is not none %}
-  <div class="weight-mini-trend">
-    <span class="{{ 'up' if weight_summary.delta7 > 0 else 'down' if weight_summary.delta7 < 0 }}">{{ weight_summary.delta7|de_delta }} kg</span>
-    <div class="muted small">7 Tage</div>
-  </div>
-  {% endif %}
-  {{ icon("chevron-right", 18) }}
-</a>
-{% else %}
-<a class="card empty weight-mini" href="/gewicht">
-  <div>
-    <span class="eyebrow">Gewicht</span>
-    <span class="muted">Noch kein Eintrag</span>
-  </div>
-  <span class="btn small subtle">Eintragen</span>
-</a>
-{% endif %}
+</section>
 {% endblock %}
 
 {% block scripts %}<script src="{{ static_url['nfc.js'] }}"></script>{% endblock %}

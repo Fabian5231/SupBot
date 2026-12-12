@@ -5,10 +5,10 @@ Ein Eintrag je Tag. Wer denselben Tag erneut speichert, ueberschreibt ihn.
 from __future__ import annotations
 
 import re
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from . import config, db
+from . import config, db, services
 
 DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 IMAGE_NAME_RE = re.compile(r"^[0-9a-f]{32}\.jpg$")
@@ -69,6 +69,8 @@ def save(
             now,
         ),
     )
+    # Wer heute doch gewogen hat, hebt ein eventuelles Ueberspringen wieder auf
+    db.execute("UPDATE weight_reminders SET skipped = 0 WHERE day = ?", (day,))
     return get_day(day) or {}
 
 
@@ -141,6 +143,80 @@ def stats(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "min": round(min(weights), 2),
         "max": round(max(weights), 2),
         "total_change": round(newest_weight - weights[0], 2),
+    }
+
+
+# --------------------------------------------------------------------------
+# Erinnerung ("Gewicht hinterlegen")
+# --------------------------------------------------------------------------
+def reminder_config() -> dict[str, Any]:
+    return {
+        "enabled": db.get_setting("weight_reminder_enabled", "1") == "1",
+        "time": db.get_setting("weight_reminder_time", "08:00") or "08:00",
+        "until": db.get_setting("weight_reminder_until", "23:00") or "23:00",
+        "weekdays": db.get_setting("weight_reminder_weekdays", "1234567") or "1234567",
+    }
+
+
+def is_scheduled(day: date) -> bool:
+    cfg = reminder_config()
+    return cfg["enabled"] and str(day.isoweekday()) in cfg["weekdays"]
+
+
+def is_skipped(day: date) -> bool:
+    row = db.one("SELECT skipped FROM weight_reminders WHERE day = ?", (day.isoformat(),))
+    return bool(row and row["skipped"])
+
+
+def set_skipped(day: date, skipped: bool = True) -> None:
+    day_s = day.isoformat()
+    if skipped:
+        db.execute(
+            "INSERT INTO weight_reminders (day, sent_count, skipped) VALUES (?, 0, 1) "
+            "ON CONFLICT(day) DO UPDATE SET skipped = 1, snooze_until = NULL",
+            (day_s,),
+        )
+    else:
+        db.execute(
+            "UPDATE weight_reminders SET skipped = 0, snooze_until = NULL WHERE day = ?",
+            (day_s,),
+        )
+
+
+def is_due(now: datetime) -> bool:
+    """True, wenn heute noch gewogen werden soll und die Erinnerungszeit erreicht ist."""
+    cfg = reminder_config()
+    if not cfg["enabled"] or str(now.date().isoweekday()) not in cfg["weekdays"]:
+        return False
+    if get_day(now.date().isoformat()) is not None:
+        return False
+    if is_skipped(now.date()):
+        return False
+    start = services.parse_hhmm(cfg["time"], time(8, 0))
+    end = services.parse_hhmm(cfg["until"], time(23, 0))
+    current = now.time()
+    if end <= start:
+        # "bis" nicht nach "ab" -> kein Ende am selben Tag
+        return start <= current
+    return start <= current < end
+
+
+def day_status(day: date) -> dict[str, Any]:
+    """Status fuer den Extra-Punkt 'Gewicht hinterlegen' auf der Heute-Seite."""
+    cfg = reminder_config()
+    day_s = day.isoformat()
+    measurement = get_day(day_s)
+    state = db.one("SELECT * FROM weight_reminders WHERE day = ?", (day_s,))
+    return {
+        "enabled": cfg["enabled"],
+        "scheduled": cfg["enabled"] and str(day.isoweekday()) in cfg["weekdays"],
+        "time": cfg["time"],
+        "weekdays": cfg["weekdays"],
+        "measurement": measurement,
+        "done": measurement is not None,
+        "skipped": bool(state and state["skipped"]) and measurement is None,
+        "snooze_until": state["snooze_until"] if state else None,
+        "sent_count": state["sent_count"] if state else 0,
     }
 
 

@@ -39,6 +39,54 @@
 </section>
 
 <section class="card">
+  <div class="section-title">
+    <h2>Gewicht hinterlegen</h2>
+    {% if weight_today.done %}
+      <span class="pill done">{{ icon("check", 14) }}Heute erledigt ({{ weight_today.measurement.weight_kg|de_weight }} kg)</span>
+    {% elif weight_today.skipped %}
+      <span class="pill">Heute übersprungen</span>
+    {% elif weight_today.scheduled %}
+      <span class="pill open">Heute offen</span>
+    {% endif %}
+  </div>
+  <p class="muted">
+    Erinnert als eigener Punkt im gleichen Takt wie die Supplemente (alle {{ settings.reminder_interval_min }} Min,
+    außerhalb der Ruhezeit), bis du dein Tagesgewicht unter <a href="/gewicht">Gewicht</a> gespeichert hast.
+  </p>
+  <form method="post" action="/einstellungen/gewicht" class="form">
+    <div class="slot-row {{ 'on' if settings.weight_reminder_enabled == '1' }}">
+      <label class="switch">
+        <input type="checkbox" name="weight_reminder_enabled" value="1"
+               {{ 'checked' if settings.weight_reminder_enabled == '1' }}>
+        <span>Erinnerung aktiv</span>
+      </label>
+      <label class="inline">Ab
+        <input type="time" name="weight_reminder_time" value="{{ settings.weight_reminder_time or '08:00' }}" required>
+      </label>
+      <label class="inline">bis
+        <input type="time" name="weight_reminder_until" value="{{ settings.weight_reminder_until or '23:00' }}" required>
+      </label>
+      <div class="days">
+        {% set w_days = settings.weight_reminder_weekdays or '1234567' %}
+        {% for value, label in weekday_options %}
+        <label class="day">
+          <input type="checkbox" name="weight_reminder_weekdays" value="{{ value }}"
+                 {{ 'checked' if value in w_days }}>
+          <span>{{ label }}</span>
+        </label>
+        {% endfor %}
+      </div>
+    </div>
+    <p class="muted small">
+      Erinnert ab der Startzeit alle 30 Minuten, bis zur Endzeit oder bis das Gewicht eingetragen ist.
+    </p>
+    <div class="actions">
+      <button class="btn" type="submit">Speichern</button>
+    </div>
+  </form>
+</section>
+
+<section class="card">
   <h2>Telegram & Erinnerungen</h2>
   <p class="muted">
     Bot-Token: {% if telegram_on %}<span class="pill done">gesetzt</span>{% else %}<span class="pill empty">fehlt – in <code>.env</code> eintragen</span>{% endif %}

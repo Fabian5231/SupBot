@@ -34,7 +34,7 @@ def token_ok(authorization: str | None) -> bool:
 
 
 async def notify(title: str, body: str = "", *, tag: str | None = None, priority: str = "normal",
-                 actions: list | None = None) -> dict | None:
+                 actions: list | None = None, url: str | None = None) -> dict | None:
     """Antwort der Zentrale, None = nicht eingerichtet oder nicht erreichbar."""
     if not enabled():
         return None
@@ -43,6 +43,8 @@ async def notify(title: str, body: str = "", *, tag: str | None = None, priority
         message["tag"] = tag
     if actions:
         message["actions"] = actions
+    if url:
+        message["url"] = url
     try:
         response = await client.post(
             f"{config.ZENTRALE_URL}/api/notify",

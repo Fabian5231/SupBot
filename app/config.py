@@ -37,6 +37,8 @@ TELEGRAM_CHAT_ID = _env("SUPBOT_TELEGRAM_CHAT_ID")
 # Zentrale (eigene App, app.fabian-social.dev) - ohne Token aus
 ZENTRALE_URL = _env("SUPBOT_ZENTRALE_URL", "http://127.0.0.1:8088").rstrip("/")
 ZENTRALE_TOKEN = _env("SUPBOT_ZENTRALE_TOKEN")
+# Oeffentliche Adresse von SupBot (fuer Direktlinks in Push-/Telegram-Erinnerungen)
+PUBLIC_URL = _env("SUPBOT_PUBLIC_URL").rstrip("/")
 WEB_PASSWORD = _env("SUPBOT_PASSWORD")
 # Zentraler Login (authgate). Gesetzt -> gilt dessen Cookie, SUPBOT_PASSWORD wird ignoriert.
 # Pruef-URL z. B. http://127.0.0.1:9180/check, Login/Logout liegen per nginx unter /_auth/.
