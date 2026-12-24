@@ -429,22 +429,23 @@ def history(days: int = 30) -> list[dict]:
 
 def streak() -> int:
     """Anzahl aufeinanderfolgender vollstaendiger Tage (heute zaehlt nur wenn fertig)."""
+    today = db.today()
+    rows = db.query(
+        "SELECT day, COUNT(*) AS total, COALESCE(SUM(taken), 0) AS done "
+        "FROM intakes WHERE day BETWEEN ? AND ? GROUP BY day ORDER BY day DESC",
+        ((today - timedelta(days=3651)).isoformat(), today.isoformat()),
+    )
     count = 0
-    current = db.today()
-    first = True
-    while True:
-        row = db.one(
-            "SELECT COUNT(*) AS total, COALESCE(SUM(taken), 0) AS done "
-            "FROM intakes WHERE day = ?",
-            (current.isoformat(),),
-        )
-        complete = bool(row) and row["total"] > 0 and row["done"] >= row["total"]
-        if complete:
-            count += 1
-        elif not first:
+    expected = today - timedelta(days=1)
+    for row in rows:
+        complete = row["done"] >= row["total"]
+        if row["day"] == today.isoformat():
+            count += int(complete)
+            continue
+        if row["day"] != expected.isoformat() or not complete:
             break
-        current -= timedelta(days=1)
-        first = False
+        count += 1
         if count > 3650:
             break
+        expected -= timedelta(days=1)
     return count
