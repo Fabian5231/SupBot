@@ -106,6 +106,12 @@ def test_aussehen_speichern(client, anlegen):
     assert (sup["shape"], sup["color"], sup["color2"]) == ("tablette", "#abcdef", "")
 
 
+def test_nutzen_steht_auf_der_karte(client, anlegen):
+    sup = anlegen(name="Test", benefit="Gut für\n <b>Knochen</b>")
+    assert sup["benefit"] == "Gut für <b>Knochen</b>"
+    assert "Gut für &lt;b&gt;Knochen" in client.get("/supplemente").text
+
+
 def test_gewicht_schnittstelle_fuer_essen(client):
     """Die Essens-App liest measurements[].day und weight_kg."""
     tag = db.today().isoformat()

@@ -470,21 +470,22 @@ async def supplement_save(request: Request):
         (form.get("unit") or "Kapsel").strip(),
         (form.get("notes") or "").strip(),
         (form.get("url") or "").strip(),
+        " ".join(str(form.get("benefit") or "").split()),
         *look.clean(
             str(form.get("shape") or ""), str(form.get("color") or ""), str(form.get("color2") or "")
         ),
     )
     if sup_id:
         db.execute(
-            "UPDATE supplements SET name=?, brand=?, unit=?, notes=?, url=?, "
+            "UPDATE supplements SET name=?, brand=?, unit=?, notes=?, url=?, benefit=?, "
             "shape=?, color=?, color2=? WHERE id=?",
             (*values, int(sup_id)),
         )
         supplement_id = int(sup_id)
     else:
         cursor = db.execute(
-            "INSERT INTO supplements (name, brand, unit, notes, url, shape, color, color2, active, "
-            "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
+            "INSERT INTO supplements (name, brand, unit, notes, url, benefit, shape, color, color2, "
+            "active, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
             (*values, db.now().isoformat(timespec="seconds")),
         )
         supplement_id = cursor.lastrowid

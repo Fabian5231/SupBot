@@ -111,7 +111,7 @@ freigeben – dann läuft es aber unverschlüsselt, also mindestens ein starkes
   schubst sie. Über die Wochenleiste kommst du zu anderen Tagen, bis eine Woche
   voraus. Nach einer Pause ab 4 Tagen steht oben, ob der Vorrat für den
   Neustart reicht.
-- **Supplemente** – Name, Marke, Einheit, Artikel-Link, Einnahmeplan (pro Slot
+- **Supplemente** – Name, Marke, Einheit, Artikel-Link, kurzer Text „Was es bringt“, Einnahmeplan (pro Slot
   Menge und Wochentage) und Aussehen der Pille mit 3D-Vorschau. Ohne eigene
   Wahl rät `app/look.py` Form und Farbe aus Name und Einheit. Pausieren statt
   löschen erhält die Historie.

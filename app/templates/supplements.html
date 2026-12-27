@@ -48,6 +48,9 @@
           <input name="url" value="{{ editing.url if editing else '' }}" placeholder="https://…">
         </label>
       </div>
+      <label>Was es bringt
+        <textarea name="benefit" rows="4" placeholder="z. B. wofür du es nimmst">{{ editing.benefit if editing else '' }}</textarea>
+      </label>
       <label>Notiz
         <input name="notes" value="{{ editing.notes if editing else '' }}" placeholder="z. B. zum Essen einnehmen">
       </label>
@@ -102,6 +105,7 @@
         {% if not sup.active %}<span class="pill">pausiert</span>{% endif %}
       </span>
     </a>
+    {% if sup.benefit %}<p class="sup-nutzen">{{ sup.benefit }}</p>{% endif %}
     <ul class="sup-plan">
       {% set ns = namespace(any=false) %}
       {% for slot in slots %}{% set e = entries.get(slot.id) %}{% if e %}{% set ns.any = true %}

@@ -125,6 +125,7 @@ MIGRATIONS = [
     ("supplements", "shape", "TEXT NOT NULL DEFAULT ''"),
     ("supplements", "color", "TEXT NOT NULL DEFAULT ''"),
     ("supplements", "color2", "TEXT NOT NULL DEFAULT ''"),
+    ("supplements", "benefit", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 DEFAULT_SETTINGS = {
