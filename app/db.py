@@ -137,6 +137,7 @@ DEFAULT_SETTINGS = {
     "chat_id": "",
     "update_offset": "0",
     "last_stock_warning": "",
+    "comeback_hidden": "",           # Neustart-Karte weggeklickt: letzter Einnahmetag davor
     "confetti": "1",                 # Konfetti, wenn der Tag komplett ist
     "weight_reminder_enabled": "1",  # Extra-Punkt "Gewicht hinterlegen"
     "weight_reminder_time": "08:00", # Standard: morgens nuechtern

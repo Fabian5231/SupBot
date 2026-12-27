@@ -173,7 +173,7 @@ main { padding: 14px 0 42px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .empty { padding: 34px 12px; text-align: center; color: var(--muted); }
 .eyebrow { display: block; color: var(--text-2); font-size: 14px; }
-@media (min-width: 1000px) { .page-head { margin-bottom: 26px; } .schale canvas { height: 330px; } }
+@media (min-width: 1000px) { .page-head { margin-bottom: 26px; } .schale { --hoehe: 330px; } }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(46%, 215px), 1fr)); gap: 10px; margin-bottom: 18px; }
 .kpi { padding: 13px 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); box-shadow: var(--shadow); }
@@ -281,7 +281,9 @@ main { padding: 14px 0 42px; }
 .neustart p strong { color: var(--text); }
 .neustart-art { display: grid; place-items: center; flex: none; width: 50px; height: 50px; border-radius: 50%; background: var(--soft); color: var(--accent); }
 .neustart-art .icon { animation: funkeln 3.2s 1s ease-in-out 2; }
+.neustart-zu { align-self: flex-start; margin: -8px -10px 0 -6px; }
 .neustart.weg { animation: weg .5s .9s ease-in forwards; }
+.neustart.weg.sofort { animation: weg .3s ease-in forwards; }
 @keyframes funkeln { 0%, 100% { transform: none; } 50% { transform: rotate(18deg) scale(1.18); } }
 @keyframes weg { 60% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 0; height: 0; min-height: 0; margin: 0; padding-block: 0; border-width: 0; visibility: hidden; } }
 @media (min-width: 1000px) { .neustart { margin-bottom: 24px; } }
@@ -290,8 +292,10 @@ main { padding: 14px 0 42px; }
 .tagesschale { padding: 0; overflow: hidden; }
 .tagesschale .schale-head { background: var(--apricot); }
 .schale-head { display: flex; align-items: center; justify-content: space-between; min-height: 52px; padding: 10px var(--pad) 0; }
-.schale { position: relative; background: var(--apricot); }
-.schale canvas { display: none; width: 100%; height: clamp(215px, 56vw, 330px); touch-action: pan-y; cursor: grab; }
+/* Der Platz fuer die 3D-Schale ist von Anfang an frei, damit beim Laden nichts springt */
+.schale { --hoehe: clamp(215px, 56vw, 330px); position: relative; display: grid; align-items: center; min-height: var(--hoehe); background: var(--apricot); }
+.schale.ohne3d { min-height: 0; }
+.schale canvas { display: none; width: 100%; height: var(--hoehe); touch-action: pan-y; cursor: grab; }
 .schale canvas:active { cursor: grabbing; }
 .schale.in3d canvas { display: block; animation: einblenden .5s ease-out; }
 .schale .bar { margin: 24px var(--pad) 8px; height: 12px; background: var(--ring-track); }
@@ -378,7 +382,7 @@ main { padding: 14px 0 42px; }
   .tagesschale { position: relative; }
   .schale-head { position: absolute; right: 0; z-index: 1; min-height: 0; background: none !important; }
   .schale-head h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  .schale { padding-top: 10px; }
+  .schale { box-sizing: content-box; padding-top: 10px; }
   .fakten { display: grid; grid-template-columns: 1fr 1fr; gap: 0 20px; padding-block: 0; }
   .fakt { gap: 7px; font-size: 13.5px; }
   .fakt .icon { width: 17px; }

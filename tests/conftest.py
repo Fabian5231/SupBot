@@ -25,6 +25,7 @@ def client():
 def leer(client):
     for table in ("intakes", "plan", "packages", "supplements", "measurements", "weight_reminders"):
         db.execute(f"DELETE FROM {table}")
+    db.set_setting("comeback_hidden", "")
 
 
 @pytest.fixture

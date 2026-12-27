@@ -393,6 +393,15 @@ async def api_day_done(day: str, source: str = "web"):
     return {"ok": True, "done": names, "stats": services.day_stats(current), "streak": services.streak()}
 
 
+@app.post("/api/neustart/ausblenden")
+async def api_comeback_hide():
+    last = db.one(
+        "SELECT MAX(day) AS day FROM intakes WHERE taken = 1 AND day <= ?", (db.today().isoformat(),)
+    )["day"]
+    db.set_setting("comeback_hidden", last or "")
+    return {"ok": True}
+
+
 # --------------------------------------------------------------------------
 # Pillenbox (NFC-Chips an den Faechern)
 # --------------------------------------------------------------------------

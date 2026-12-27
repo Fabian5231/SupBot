@@ -77,6 +77,16 @@ def test_neustart_nur_nach_pause(client, anlegen):
     assert services.comeback(services.stock_overview()) is None
 
 
+def test_neustart_weggeklickt_bis_zur_naechsten_pause(client, anlegen):
+    sup = anlegen()
+    tage(sup, "100000000")
+    assert 'id="neustart-zu"' in client.get("/").text
+    assert client.post("/api/neustart/ausblenden").status_code == 200
+    assert 'id="neustart"' not in client.get("/").text
+    db.execute("UPDATE intakes SET taken = 1 WHERE day = ?", ((db.today() - timedelta(days=5)).isoformat(),))
+    assert 'id="neustart"' in client.get("/").text
+
+
 def test_quote_zaehlt_offenen_tag_nicht(client, anlegen):
     sup = anlegen()
     tage(sup, "1100")

@@ -593,6 +593,8 @@ def comeback(overview: list[dict]) -> dict | None:
     )["day"]
     if last is None:
         return None
+    if last == db.get_setting("comeback_hidden"):
+        return None  # weggeklickt; nach der naechsten Pause kommt die Karte wieder
     last_day = date.fromisoformat(last)
     gap = (today - last_day).days
     if gap < COMEBACK_DAYS:

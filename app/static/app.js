@@ -215,6 +215,13 @@
       .catch(function () { button.disabled = false; failed(); });
   });
 
+  // Neustart-Karte wegklicken: bleibt weg bis zur naechsten Pause, auf allen Geraeten
+  if ($("neustart-zu")) $("neustart-zu").addEventListener("click", function () {
+    var card = $("neustart");
+    card.classList.add("weg", "sofort");
+    post("/api/neustart/ausblenden").catch(function () { card.classList.remove("weg", "sofort"); failed(); });
+  });
+
   // ------------------------------------------------------------ Formulare
 
   document.addEventListener("submit", function (event) {
@@ -316,6 +323,7 @@
       });
     }).catch(function (err) {
       $("schale").classList.remove("in3d");
+      $("schale").classList.add("ohne3d");
       throw err;
     });
   }
