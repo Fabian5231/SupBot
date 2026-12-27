@@ -28,8 +28,9 @@ UNIT_SHAPES = {
 KNOWN = [
     (r"omega|fisch|krill|algen", "softgel", "#e8961e", "#f6c767"),
     (r"creatin|kreatin", None, "#f3efe6", "#e4ddcf"),
-    (r"hyaluron|kollagen|collagen", None, "#e58fa0", "#fbeee9"),
-    (r"multi|daily|vitamins|vitamine\b", None, "#e76631", "#ffd27a"),
+    (r"hyaluron|kollagen|collagen", None, "#ecd6cf", "#f3e5de"),
+    (r"daily", "softgel", "#e8641b", "#ff9d45"),
+    (r"multi|vitamins|vitamine\b", None, "#e76631", "#ffd27a"),
     (r"\bd3|vitamin d", None, "#f2b134", "#fff1c9"),
     (r"\bk2|\bb12|b-komplex|vitamin b", None, "#c43d55", "#f7d3d6"),
     (r"vitamin c|ascorbin", None, "#f08a24", "#ffe3b8"),

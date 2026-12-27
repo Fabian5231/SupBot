@@ -3,6 +3,7 @@ from app.look import clean, look, pieces
 
 def test_bekannte_namen_und_einheiten():
     assert look({"id": 3, "name": "Omega 3", "unit": "Kapsel"})["shape"] == "softgel"
+    assert look({"id": 2, "name": "Daily Vitamins", "unit": "Kapsel"})["shape"] == "softgel"
     assert look({"id": 1, "name": "Creatine", "unit": "Tablette"})["shape"] == "oblong"
     assert look({"id": 1, "name": "Creatin Pulver", "unit": "Gramm"})["shape"] == "pulver"
     assert look({"id": 9, "name": "Irgendwas", "unit": "Tropfen"})["shape"] == "tropfen"
