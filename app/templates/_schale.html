@@ -1,0 +1,16 @@
+{# Schale mit den Pillen des Tages; erwartet `plan`, `stats`, `slots_text` optional #}
+<div class="schale{{ ' full' if stats.total and stats.done == stats.total }}" id="schale">
+  <canvas id="schale-canvas" role="img" aria-label="Schale mit den Pillen, die heute noch offen sind"></canvas>
+  <span class="schale-name" id="schale-name" hidden></span>
+  <div class="bar" id="schale-bar"><span id="progress-bar" style="width: {{ stats.percent }}%"></span></div>
+</div>
+<div class="bilanz">
+  <strong class="bilanz-zahl" id="progress-text">{{ stats.done }}/{{ stats.total }}</strong>
+  <span class="bilanz-text" id="progress-rest">
+    {%- if not stats.total %}nichts geplant{% elif not stats.open %}alles genommen{% else %}{{ "noch " ~ stats.open ~ " offen" }}{% endif -%}
+  </span>
+  <span class="bilanz-pct" id="progress-percent">{{ stats.percent if stats.total else 0 }} %</span>
+</div>
+<script type="application/json" id="schale-daten">
+[{% for slot in plan %}{% set letzter_slot = loop.last %}{% for item in slot['items'] %}{{ {"id": item.id, "name": item.supplement_name, "text": (item.amount|amount) ~ " " ~ (item.unit|unit(item.amount)), "shape": item.look.shape, "color": item.look.color, "color2": item.look.color2, "anzahl": item.pieces, "taken": item.taken == 1}|tojson }}{{ "," if not (letzter_slot and loop.last) }}{% endfor %}{% endfor %}]
+</script>

@@ -1,113 +1,125 @@
 {% extends "base.html" %}
 {% from "_icons.html" import icon %}
+{% from "_pille.html" import pille %}
 {% block title %}Supplemente · SupBot{% endblock %}
 
 {% block content %}
-<header class="page-head">
+<div class="page-head">
   <h1>Supplemente</h1>
-</header>
+  {% if not form_open %}<a class="btn" href="/supplemente?neu=1">{{ icon("plus", 18) }}Neues Supplement</a>{% endif %}
+</div>
 
-<section class="card">
-  <h2>{{ "Bearbeiten: " + editing.name if editing else "Neues Supplement" }}</h2>
-  <form method="post" action="/supplemente/speichern" class="form">
+{% if form_open %}
+{% set aussehen = (editing or {"id": supplements|length, "name": "", "unit": "Kapsel"})|look %}
+<section class="card editor">
+  <form method="post" action="/supplemente/speichern" class="form" id="sup-form">
     {% if editing %}<input type="hidden" name="id" value="{{ editing.id }}">{% endif %}
-
-    <div class="grid-2">
-      <label>Name
-        <input name="name" required value="{{ editing.name if editing else '' }}" placeholder="z. B. Vitamin D3">
-      </label>
-      <label>Marke
-        <input name="brand" value="{{ editing.brand if editing else '' }}" placeholder="z. B. Sunday Natural">
-      </label>
-      <label>Einheit
-        <select name="unit">
-          {% for unit in units %}
-          <option value="{{ unit }}" {{ 'selected' if editing and editing.unit == unit }}>{{ unit }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label>Link zum Artikel
-        <input name="url" value="{{ editing.url if editing else '' }}" placeholder="https://…">
-      </label>
-    </div>
-    <label>Notiz
-      <input name="notes" value="{{ editing.notes if editing else '' }}" placeholder="z. B. zum Essen einnehmen">
-    </label>
-
-    <h3>Einnahmeplan</h3>
-    {% if not slots %}
-      <p class="muted">Es gibt noch keine aktiven Zeit-Slots. <a href="/einstellungen">Slots anlegen</a>.</p>
-    {% endif %}
-    {% set current = plan_map.get(editing.id, {}) if editing else {} %}
-    {% for slot in slots %}
-      {% set entry = current.get(slot.id) %}
-      <div class="slot-row {{ 'on' if entry }}">
-        <label class="switch">
-          <input type="checkbox" name="slot_{{ slot.id }}" value="1" {{ 'checked' if entry }}>
-          <span>{{ slot.name }} <em class="muted">{{ slot.time }}</em></span>
-        </label>
-        <label class="inline">Menge
-          <input type="text" inputmode="decimal" name="amount_{{ slot.id }}" size="4"
-                 value="{{ entry.amount|amount if entry else '1' }}">
-        </label>
-        <div class="days">
-          {% set active_days = entry.weekdays if entry else '1234567' %}
-          {% for value, label in weekday_options %}
-          <label class="day">
-            <input type="checkbox" name="days_{{ slot.id }}" value="{{ value }}"
-                   {{ 'checked' if value in active_days }}>
-            <span>{{ label }}</span>
-          </label>
-          {% endfor %}
-        </div>
+    <div class="editor-look">
+      <canvas id="vorschau" data-shape="{{ aussehen.shape }}" data-color="{{ aussehen.color }}" data-color2="{{ aussehen.color2 }}" aria-hidden="true"></canvas>
+      <fieldset class="shapes">
+        <legend>Form</legend>
+        {% for key, label in shapes %}
+        <label class="shape"><input type="radio" name="shape" value="{{ key }}" {{ 'checked' if aussehen.shape == key }}><span>{{ label }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <div class="colors">
+        <label>Farbe<input type="color" name="color" value="{{ aussehen.color }}"></label>
+        <label id="color2-label">Zweite Farbe<input type="color" name="color2" value="{{ aussehen.color2 }}"></label>
       </div>
-    {% endfor %}
+    </div>
 
-    <div class="actions">
-      <button class="btn" type="submit">Speichern</button>
-      {% if editing %}<a class="btn ghost" href="/supplemente">Abbrechen</a>{% endif %}
+    <div class="editor-fields">
+      <h2>{{ editing.name if editing else "Neues Supplement" }}</h2>
+      <div class="grid-2">
+        <label>Name
+          <input name="name" required value="{{ editing.name if editing else '' }}" placeholder="z. B. Vitamin D3" {{ 'autofocus' if not editing }}>
+        </label>
+        <label>Marke
+          <input name="brand" value="{{ editing.brand if editing else '' }}" placeholder="z. B. Sunday Natural">
+        </label>
+        <label>Einheit
+          <select name="unit">
+            {% for unit in units %}
+            <option value="{{ unit }}" {{ 'selected' if editing and editing.unit == unit }}>{{ unit }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label>Link zum Artikel
+          <input name="url" value="{{ editing.url if editing else '' }}" placeholder="https://…">
+        </label>
+      </div>
+      <label>Notiz
+        <input name="notes" value="{{ editing.notes if editing else '' }}" placeholder="z. B. zum Essen einnehmen">
+      </label>
+
+      <h3>Einnahmeplan</h3>
+      {% if not slots %}
+        <p class="muted">Es gibt noch keine aktiven Zeit-Slots. <a href="/einstellungen">Slots anlegen</a>.</p>
+      {% endif %}
+      {% set current = plan_map.get(editing.id, {}) if editing else {} %}
+      {% for slot in slots %}
+        {% set entry = current.get(slot.id) %}
+        <div class="slot-row {{ 'on' if entry }}">
+          <label class="switch">
+            <input type="checkbox" name="slot_{{ slot.id }}" value="1" {{ 'checked' if entry }}>
+            <span>{{ slot.name }} <em class="muted">{{ slot.time }}</em></span>
+          </label>
+          <label class="inline">Menge
+            <input type="text" inputmode="decimal" name="amount_{{ slot.id }}" size="4"
+                   value="{{ entry.amount|amount if entry else '1' }}">
+          </label>
+          <div class="days">
+            {% set active_days = entry.weekdays if entry else '1234567' %}
+            {% for value, label in weekday_options %}
+            <label class="day">
+              <input type="checkbox" name="days_{{ slot.id }}" value="{{ value }}"
+                     {{ 'checked' if value in active_days }}>
+              <span>{{ label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </div>
+      {% endfor %}
+
+      <div class="actions">
+        <button class="btn" type="submit">Speichern</button>
+        <a class="btn ghost" href="/supplemente">Abbrechen</a>
+      </div>
     </div>
   </form>
 </section>
+{% endif %}
 
-<section class="card">
-  <div class="section-title">
-    <h2>Angelegt</h2>
-    <span class="muted small">{{ supplements|length }} gesamt</span>
-  </div>
-  {% if not supplements %}<p class="muted">Noch nichts angelegt.</p>{% endif %}
-  <div class="list">
-    {% for sup in supplements %}
-    {% set entries = plan_map.get(sup.id, {}) %}
-    {% set parts = [] %}
-    {% for slot in slots %}{% set e = entries.get(slot.id) %}{% if e %}
-      {% set _ = parts.append(slot.name ~ " " ~ (e.amount|amount) ~ " " ~ sup.unit ~ ((" (" ~ (e.weekdays|weekdays) ~ ")") if e.weekdays != "1234567" else "")) %}
-    {% endif %}{% endfor %}
-    {% set plan_text = parts|join(" · ") if parts else "kein Plan hinterlegt" %}
-    <div class="list-row supplement-row {{ 'inactive' if not sup.active }}">
-      <div class="grow line" title="{{ sup.name }} · {{ plan_text }}{% if sup.notes %} · {{ sup.notes }}{% endif %}">
-        <strong class="name">{{ sup.name }}</strong>
-        {% if sup.brand %}<span class="muted vendor">{{ sup.brand }}</span>{% endif %}
+<div class="sup-grid">
+  {% for sup in supplements %}
+  {% set entries = plan_map.get(sup.id, {}) %}
+  <article class="card sup {{ 'inactive' if not sup.active }}">
+    <a class="sup-main" href="/supplemente?edit={{ sup.id }}" aria-label="{{ sup.name }} bearbeiten">
+      {{ pille(sup|look, 1, "gross") }}
+      <span class="grow">
+        <strong class="sup-name">{{ sup.name }}</strong>
+        <span class="muted small">{{ sup.brand or "ohne Marke" }}</span>
         {% if not sup.active %}<span class="pill">pausiert</span>{% endif %}
-        <span class="muted small plan">{{ plan_text }}</span>
-        {% if sup.notes %}<span class="muted small note">{{ sup.notes }}</span>{% endif %}
-      </div>
-      <div class="row-actions">
-        <a class="btn ghost icon" href="/supplemente?edit={{ sup.id }}"
-           title="Bearbeiten" aria-label="Bearbeiten">{{ icon("pencil", 18) }}</a>
-        <form method="post" action="/supplemente/{{ sup.id }}/aktiv">
-          {% set label = "Fortsetzen" if not sup.active else "Pausieren" %}
-          <button class="btn ghost icon" title="{{ label }}" aria-label="{{ label }}">
-            {{ icon("play" if not sup.active else "pause", 18) }}
-          </button>
-        </form>
-        <form method="post" action="/supplemente/{{ sup.id }}/loeschen"
-              onsubmit="return confirm('{{ sup.name }} inkl. Historie löschen?')">
-          <button class="btn danger icon" title="Löschen" aria-label="Löschen">{{ icon("trash", 18) }}</button>
-        </form>
-      </div>
+      </span>
+    </a>
+    <ul class="sup-plan">
+      {% set ns = namespace(any=false) %}
+      {% for slot in slots %}{% set e = entries.get(slot.id) %}{% if e %}{% set ns.any = true %}
+      <li><span>{{ slot.name }} <em>{{ slot.time }}</em></span><b>{{ e.amount|amount }} {{ sup.unit|unit(e.amount) }}</b>{% if e.weekdays != "1234567" %}<em class="wide">{{ e.weekdays|weekdays }}</em>{% endif %}</li>
+      {% endif %}{% endfor %}
+      {% if not ns.any %}<li class="muted">kein Plan hinterlegt</li>{% endif %}
+      {% if sup.notes %}<li class="note">{{ sup.notes }}</li>{% endif %}
+    </ul>
+    <div class="row-actions">
+      <a class="btn ghost small" href="/supplemente?edit={{ sup.id }}">{{ icon("pencil", 16) }}Bearbeiten</a>
+      <form method="post" action="/supplemente/{{ sup.id }}/aktiv">
+        <button class="btn ghost small">{{ icon("play" if not sup.active else "pause", 16) }}{{ "Fortsetzen" if not sup.active else "Pausieren" }}</button>
+      </form>
+      <form method="post" action="/supplemente/{{ sup.id }}/loeschen" data-confirm="{{ sup.name }} inkl. Historie löschen?">
+        <button class="btn danger icon" title="Löschen" aria-label="{{ sup.name }} löschen">{{ icon("trash", 18) }}</button>
+      </form>
     </div>
-    {% endfor %}
-  </div>
-</section>
+  </article>
+  {% endfor %}
+</div>
 {% endblock %}

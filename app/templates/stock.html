@@ -3,22 +3,28 @@
 {% block title %}Vorrat · SupBot{% endblock %}
 
 {% block content %}
-<header class="page-head">
-  <h1>Vorrat</h1>
-  <p class="lead">
-    Reichweite = offener Bestand ÷ Tagesverbrauch aus dem Plan. Jedes Abhaken bucht
-    automatisch von der angebrochenen Packung ab.
-  </p>
-  {% if total_value %}<p class="lead">Wert des Bestands (Kaufpreise): <strong class="num">{{ total_value|euro }}</strong></p>{% endif %}
-</header>
+<div class="page-head">
+  <div>
+    <h1>Vorrat</h1>
+    <p class="lead">Jedes Abhaken bucht von der angebrochenen Packung ab.</p>
+  </div>
+</div>
 
-{% if not overview %}
+{% if overview %}
+<div class="kpis">
+  {% if first_empty %}
+  <div class="kpi"><strong class="kpi-value">{{ first_empty.empty_on|de_short }}</strong><span class="kpi-label">als Erstes leer: {{ first_empty.supplement.name }}</span></div>
+  {% endif %}
+  {% if total_value %}<div class="kpi"><strong class="kpi-value">{{ total_value|euro }}</strong><span class="kpi-label">Kaufpreis der offenen Packungen</span></div>{% endif %}
+</div>
+{% else %}
 <div class="card empty">
   <p>Noch keine Supplemente angelegt.</p>
-  <a class="btn" href="/supplemente">Jetzt anlegen</a>
+  <a class="btn" href="/supplemente?neu=1">Jetzt anlegen</a>
 </div>
 {% endif %}
 
+<div class="stock-grid">
 {% for entry in overview %}
 {% set sup = entry.supplement %}
 {% if entry.usage > 0 and entry.days_left is not none %}
@@ -27,80 +33,57 @@
   {% set level = "none" %}
 {% endif %}
 <section class="card stock {{ 'inactive' if not sup.active }}">
-  <header class="stock-head">
-    <div>
-      <h2>
-        <span class="dot {{ level }}" title="{{ {'danger': 'Fast leer', 'warn': 'Bald nachbestellen', 'ok': 'Ausreichend', 'none': 'Kein Plan'}[level] }}"></span>
-        {{ sup.name }}
-        {% if sup.url %}<a href="{{ sup.url }}" target="_blank" rel="noopener" title="Artikel öffnen" aria-label="Artikel öffnen">{{ icon("external", 16) }}</a>{% endif %}
-      </h2>
+  <div class="stock-top">
+    <canvas class="dose-canvas" data-dose data-shape="{{ entry.look.shape }}" data-color="{{ entry.look.color }}" data-color2="{{ entry.look.color2 }}"
+            data-fill="{{ entry.fill }}" data-seed="{{ sup.id }}" role="img" aria-label="Dose, zu {{ (entry.fill * 100)|round|int }} Prozent voll"></canvas>
+    <div class="stock-info">
+      <h2>{{ sup.name }}
+        {% if sup.url %}<a href="{{ sup.url }}" target="_blank" rel="noopener" title="Artikel öffnen" aria-label="Artikel öffnen">{{ icon("external", 16) }}</a>{% endif %}</h2>
       <span class="muted small">{{ sup.brand or "ohne Marke" }}{% if not sup.active %} · pausiert{% endif %}</span>
-    </div>
-    <div class="stock-numbers">
-      <div><strong>{{ entry.stock|amount }}</strong><span class="muted">{{ sup.unit }} übrig</span></div>
-      <div><strong>{{ entry.usage|amount }}</strong><span class="muted">pro Tag</span></div>
       {% if entry.days_left is not none %}
-      <div><strong>{{ entry.days_left }}</strong><span class="muted">Tage</span></div>
-      <div><strong>{{ entry.empty_on|de_short }}</strong><span class="muted">leer am</span></div>
+      <p class="reicht"><strong>{{ entry.days_left }}</strong> {{ "Tag" if entry.days_left == 1 else "Tage" }}</p>
+      <span class="pill {{ {'danger': 'empty', 'warn': 'open', 'ok': 'done'}[level] }}">
+        {%- if entry.stock <= 0 %}leer{% elif level == 'ok' %}reicht bis {{ entry.empty_on|de_short }}{% else %}nachbestellen, leer am {{ entry.empty_on|de_short }}{% endif %}</span>
       {% else %}
-      <div><strong>–</strong><span class="muted">kein Plan</span></div>
+      <p class="reicht"><strong>–</strong> kein Plan</p>
       {% endif %}
+      <p class="muted small stock-rest">{{ entry.stock|amount }} {{ sup.unit|unit(entry.stock) }} übrig{% if entry.usage %}, {{ entry.usage|amount }} pro Tag{% endif %}</p>
     </div>
-  </header>
-
-  {% if entry.days_left is not none %}
-  <div class="bar thin {{ level if level in ('warn', 'danger') }}">
-    <span style="width: {{ [entry.days_left * 100 // 90, 100]|min }}%"></span>
   </div>
-  {% endif %}
 
-  {% if entry.packages %}
-  <table class="packages">
-    <thead><tr><th>Packung</th><th>Bestand</th><th>Preis</th><th>Status</th><th></th></tr></thead>
-    <tbody>
+  <ul class="packages">
     {% for pkg in entry.packages %}
-      <tr class="{{ 'faded' if pkg.status == 'empty' }}">
-        <td class="pkg">
-          {{ pkg.label or "Packung" }}
-          <div class="muted small">
-            {{ pkg.units_total|amount }} {{ sup.unit }}
-            {% if pkg.bought_at %} · gekauft {{ pkg.bought_at|de_iso }}{% endif %}
-            {% if pkg.opened_at %} · offen seit {{ pkg.opened_at|de_iso }}{% endif %}
-          </div>
-        </td>
-        <td class="stock-cell">
-          <form method="post" action="/vorrat/packung/{{ pkg.id }}/korrigieren" class="inline-form">
-            <input type="text" inputmode="decimal" name="units_left" size="4" value="{{ pkg.units_left|amount }}"
-                   aria-label="Bestand">
-            <button class="btn ghost icon" title="Bestand korrigieren" aria-label="Bestand korrigieren">{{ icon("check", 18) }}</button>
-          </form>
-        </td>
-        <td class="price">{{ pkg.price|euro if pkg.price else "–" }}</td>
-        <td class="status">
-          {% if pkg.status == 'open' %}<span class="pill open">angebrochen</span>
-          {% elif pkg.status == 'sealed' %}<span class="pill">ungeöffnet</span>
-          {% else %}<span class="pill empty">leer</span>{% endif %}
-        </td>
-        <td class="del">
-          <form method="post" action="/vorrat/packung/{{ pkg.id }}/loeschen"
-                onsubmit="return confirm('Packung löschen?')">
-            <button class="btn danger icon" title="Packung löschen" aria-label="Packung löschen">{{ icon("trash", 18) }}</button>
-          </form>
-        </td>
-      </tr>
+    <li class="{{ 'faded' if pkg.status == 'empty' }}">
+      <div class="pkg">
+        <strong>{{ pkg.label or "Packung" }}</strong>
+        {% if pkg.status == 'open' %}<span class="pill open">angebrochen</span>
+        {% elif pkg.status == 'sealed' %}<span class="pill">ungeöffnet</span>
+        {% else %}<span class="pill empty">leer</span>{% endif %}
+        <span class="muted small">
+          {%- if pkg.opened_at %}offen seit {{ pkg.opened_at|de_iso }}{% elif pkg.bought_at %}gekauft {{ pkg.bought_at|de_iso }}{% else %}{{ pkg.units_total|amount }} {{ sup.unit|unit(pkg.units_total) }}{% endif %}
+          {%- if pkg.price %} · {{ pkg.price|euro }}{% endif -%}
+        </span>
+      </div>
+      <form method="post" action="/vorrat/packung/{{ pkg.id }}/korrigieren" class="korrektur">
+        <input type="text" inputmode="decimal" name="units_left" size="4" value="{{ pkg.units_left|amount }}" aria-label="Bestand">
+        <span class="muted small">/ {{ pkg.units_total|amount }}</span>
+        <button class="btn ghost icon" title="Bestand korrigieren" aria-label="Bestand korrigieren">{{ icon("check", 18) }}</button>
+      </form>
+      <form method="post" action="/vorrat/packung/{{ pkg.id }}/loeschen" data-confirm="Packung löschen?">
+        <button class="btn danger icon" title="Packung löschen" aria-label="Packung löschen">{{ icon("trash", 18) }}</button>
+      </form>
+    </li>
+    {% else %}
+    <li class="muted small">Noch keine Packung erfasst.</li>
     {% endfor %}
-    </tbody>
-  </table>
-  {% else %}
-  <p class="muted small">Noch keine Packung erfasst.</p>
-  {% endif %}
+  </ul>
 
   <details class="add-package">
     <summary>{{ icon("plus", 18) }}Packung hinzufügen</summary>
     <form method="post" action="/vorrat/packung" class="form inline-grid">
       <input type="hidden" name="supplement_id" value="{{ sup.id }}">
       <label>Bezeichnung<input name="label" placeholder="z. B. 180er Dose"></label>
-      <label>Inhalt ({{ sup.unit }})<input name="units_total" inputmode="decimal" required placeholder="180"></label>
+      <label>Inhalt ({{ sup.unit|unit(2) }})<input name="units_total" inputmode="decimal" required placeholder="180"></label>
       <label>Preis €<input name="price" inputmode="decimal" placeholder="19,90"></label>
       <label>Gekauft am<input type="date" name="bought_at"></label>
       <label>Status
@@ -114,4 +97,5 @@
   </details>
 </section>
 {% endfor %}
+</div>
 {% endblock %}

@@ -3,16 +3,20 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#16191e" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#faf8f3" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#191917" media="(prefers-color-scheme: dark)">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="SupBot">
   <title>{% block title %}SupBot{% endblock %}</title>
+  <script src="{{ static_url['theme.js'] }}"></script>
   <link rel="stylesheet" href="{{ static_url['datepick.css'] }}">
   <link rel="stylesheet" href="{{ static_url['style.css'] }}">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text x='50' y='78' font-size='72' text-anchor='middle'>💊</text></svg>">
+  <link rel="icon" href="{{ static_url['favicon.svg'] }}" type="image/svg+xml">
+  {# Die 3D-Module laden erst, wenn eine Seite sie braucht (app.js) #}
+  <script type="importmap">{"imports": {"pillen": "{{ static_url['pillen.js'] }}", "pillen-vendor": "{{ static_url['pillen-vendor.min.js'] }}"}}</script>
 </head>
 <body{{ ' data-no-confetti'|safe if not confetti }}>
 {% set nav_items = [
@@ -21,20 +25,20 @@
   ("stock", "/vorrat", "Vorrat"),
   ("weight", "/gewicht", "Gewicht"),
   ("history", "/verlauf", "Verlauf"),
-  ("settings", "/einstellungen", "Einstellungen"),
 ] %}
 {% from "_icons.html" import icon %}
 {% if nav %}
 <header class="topbar">
   <div class="topbar-inner">
-    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">💊</span><span>SupBot</span></a>
-    <nav class="topnav">
+    <a id="hub-back" class="hub-back" href="https://app.fabian-social.dev/" target="_top" aria-label="Zurück zur Zentrale" title="Zurück zur Zentrale">{{ icon("arrow-left", 16) }}<span id="hub-back-label">Zentrale</span></a>
+    <a class="brand" href="/"><img src="{{ static_url['favicon.svg'] }}" width="38" height="38" alt=""><span>SupBot</span></a>
+    <nav class="tabbar" aria-label="Bereiche">
       {% for key, href, label in nav_items %}
-      <a href="{{ href }}" class="{{ 'active' if nav == key }}">{{ label }}</a>
+      <a href="{{ href }}" class="{{ 'active' if nav == key }}" {{ 'aria-current="page"'|safe if nav == key }}>{{ icon(key, 22) }}<span>{{ label }}</span></a>
       {% endfor %}
     </nav>
-    <a href="/einstellungen" class="topbar-settings {{ 'active' if nav == 'settings' }}"
-       title="Einstellungen" aria-label="Einstellungen">{{ icon("settings", 22) }}</a>
+    <a href="/einstellungen" class="round-button {{ 'active' if nav == 'settings' }}" title="Einstellungen" aria-label="Einstellungen">{{ icon("settings", 21) }}</a>
+    <button type="button" class="round-button theme-toggle" data-theme-toggle aria-label="Darstellung wechseln">{{ icon("moon", 21, "to-dark") }}{{ icon("sun", 21, "to-light") }}</button>
   </div>
 </header>
 {% endif %}
@@ -43,15 +47,7 @@
   {% block content %}{% endblock %}
 </main>
 
-{% if nav %}
-<nav class="tabbar" aria-label="Navigation">
-  {% for key, href, label in nav_items if key != "settings" %}
-  <a href="{{ href }}" class="{{ 'active' if nav == key }}"
-     {{ 'aria-current="page"'|safe if nav == key }}><span class="tab-icon">{{ icon(key, 22) }}</span><span class="tab-label">{{ label }}</span></a>
-  {% endfor %}
-</nav>
-{% endif %}
-
+<div class="toast" id="toast" role="status" hidden></div>
 <script src="{{ static_url['datepick.js'] }}"></script>
 <script src="{{ static_url['app.js'] }}"></script>
 {% block scripts %}{% endblock %}

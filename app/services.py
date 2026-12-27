@@ -4,12 +4,19 @@ from __future__ import annotations
 import sqlite3
 from datetime import date, datetime, time, timedelta
 
-from . import db
+from . import db, look
 
 WEEKDAY_NAMES = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 WEEKDAY_LONG = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
 # Kennungen der Pillenbox-Faecher, stehen so im Link auf dem NFC-Chip (/box/mo …)
 BOX_KEYS = [name.lower() for name in WEEKDAY_NAMES]
+MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August",
+          "September", "Oktober", "November", "Dezember"]
+# So weit im Voraus laesst sich ein Tag ansehen (z. B. zum Befuellen der Pillenbox).
+# Ohne Grenze legt jeder Aufruf eines spaeteren Tages Zeilen in intakes an.
+MAX_DAYS_AHEAD = 7
+# Ab so vielen Tagen ohne Einnahme zeigt die Heute-Seite die Neustart-Karte
+COMEBACK_DAYS = 4
 
 
 # --------------------------------------------------------------------------
@@ -30,6 +37,14 @@ def fmt_amount(value: float) -> str:
     if value == int(value):
         return str(int(value))
     return f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+UNIT_PLURALS = {"Kapsel": "Kapseln", "Tablette": "Tabletten", "Softgel": "Softgels"}
+
+
+def fmt_unit(unit: str, value: float) -> str:
+    """'Kapsel' bei genau 1, sonst 'Kapseln' (Tropfen, Gramm, ml bleiben gleich)."""
+    return unit if value == 1 else UNIT_PLURALS.get(unit, unit)
 
 
 def weekdays_label(weekdays: str) -> str:
@@ -102,7 +117,7 @@ def day_plan(day: date) -> list[dict]:
         """
         SELECT i.id, i.slot_id, i.supplement_id, i.amount, i.taken, i.taken_at, i.source,
                sl.name AS slot_name, sl.time AS slot_time, sl.sort AS slot_sort,
-               s.name AS supplement_name, s.unit, s.brand
+               s.name AS supplement_name, s.unit, s.brand, s.notes, s.shape, s.color, s.color2
           FROM intakes i
           JOIN slots sl      ON sl.id = i.slot_id
           JOIN supplements s ON s.id = i.supplement_id
@@ -123,7 +138,10 @@ def day_plan(day: date) -> list[dict]:
                 "items": [],
             },
         )
-        slot["items"].append(dict(row))
+        item = dict(row)
+        item["look"] = look.look({**item, "id": row["supplement_id"], "name": row["supplement_name"]})
+        item["pieces"] = look.pieces(row["amount"], row["unit"])
+        slot["items"].append(item)
 
     result = []
     for slot in slots.values():
@@ -149,6 +167,35 @@ def day_stats(day: date) -> dict:
         "open": total - done,
         "percent": round(done * 100 / total) if total else 100,
     }
+
+
+def week(day: date) -> list[dict]:
+    """Montag bis Sonntag der Woche von day, fuer die Wochenleiste."""
+    monday = day - timedelta(days=day.weekday())
+    days = [monday + timedelta(days=i) for i in range(7)]
+    rows = db.query(
+        "SELECT day, COUNT(*) AS total, COALESCE(SUM(taken), 0) AS done "
+        "FROM intakes WHERE day BETWEEN ? AND ? GROUP BY day",
+        (days[0].isoformat(), days[-1].isoformat()),
+    )
+    by_day = {row["day"]: row for row in rows}
+    today = db.today()
+    out = []
+    for current in days:
+        row = by_day.get(current.isoformat())
+        total, done = (row["total"], row["done"]) if row else (0, 0)
+        out.append(
+            {
+                "day": current,
+                "weekday": WEEKDAY_NAMES[current.weekday()],
+                "total": total,
+                "done": done,
+                "percent": round(done * 100 / total) if total else 0,
+                "is_today": current == today,
+                "locked": current > today + timedelta(days=MAX_DAYS_AHEAD),
+            }
+        )
+    return out
 
 
 def due_slots(now: datetime) -> list[dict]:
@@ -319,6 +366,12 @@ def daily_usage(supplement_id: int) -> float:
     return round(total, 6)
 
 
+def _fill(packages: list, stock: float) -> float:
+    """Fuellstand 0..1 der nicht leeren Packungen (fuer die Dose auf der Vorrat-Seite)."""
+    total = sum(p["units_total"] for p in packages if p["status"] != "empty")
+    return round(min(1.0, stock / total), 3) if total else 0.0
+
+
 def stock_overview() -> list[dict]:
     """Pro Supplement: Vorrat, Tagesverbrauch, Reichweite, Datum leer-am."""
     supplements = db.query(
@@ -344,6 +397,8 @@ def stock_overview() -> list[dict]:
                 "supplement": dict(sup),
                 "packages": [dict(p) for p in packages],
                 "open_packages": [dict(p) for p in packages if p["status"] != "empty"],
+                "look": look.look(dict(sup)),
+                "fill": _fill(packages, stock),
                 "stock": round(stock, 2),
                 "usage": usage,
                 "days_left": None if days_left is None else int(days_left),
@@ -371,10 +426,16 @@ def stock_overview() -> list[dict]:
     return out
 
 
-def low_stock(threshold_days: int) -> list[dict]:
+def first_empty(overview: list[dict]) -> dict | None:
+    """Das aktive Supplement, das nach Plan als erstes ausgeht."""
+    entries = [e for e in overview if e["supplement"]["active"] and e["days_left"] is not None]
+    return min(entries, key=lambda e: e["days_left"], default=None)
+
+
+def low_stock(threshold_days: int, overview: list[dict] | None = None) -> list[dict]:
     return [
         entry
-        for entry in stock_overview()
+        for entry in (stock_overview() if overview is None else overview)
         if entry["supplement"]["active"]
         and entry["usage"] > 0
         and entry["days_left"] is not None
@@ -427,6 +488,22 @@ def history(days: int = 30) -> list[dict]:
     return out
 
 
+def calendar_weeks(entries: list[dict]) -> list[dict]:
+    """Tage aus history() als Kalenderwochen (Spalten) mit je sieben Feldern Mo-So."""
+    weeks: list[dict] = []
+    for entry in entries:
+        weekday = entry["day"].weekday()
+        if not weeks or weekday == 0:
+            weeks.append({"days": [None] * 7, "month": ""})
+        weeks[-1]["days"][weekday] = entry
+        if entry["day"].day == 1 or len(weeks) == 1 and not weeks[0]["month"]:
+            weeks[-1]["month"] = MONTHS[entry["day"].month - 1][:3]
+    # Beginnt gleich nach der ersten Spalte ein neuer Monat, stiessen die Namen aneinander
+    if len(weeks) > 1 and weeks[1]["month"]:
+        weeks[0]["month"] = ""
+    return weeks
+
+
 def streak() -> int:
     """Anzahl aufeinanderfolgender vollstaendiger Tage (heute zaehlt nur wenn fertig)."""
     today = db.today()
@@ -449,3 +526,85 @@ def streak() -> int:
             break
         expected -= timedelta(days=1)
     return count
+
+
+def longest_streak() -> int:
+    """Laengste Reihe vollstaendiger Tage bisher."""
+    best = run = 0
+    previous = None
+    for row in db.query(
+        "SELECT day, COUNT(*) AS total, COALESCE(SUM(taken), 0) AS done "
+        "FROM intakes WHERE day <= ? GROUP BY day ORDER BY day",
+        (db.today().isoformat(),),
+    ):
+        current = date.fromisoformat(row["day"])
+        if row["done"] < row["total"]:
+            run = 0
+        elif previous is not None and current - previous == timedelta(days=1):
+            run += 1
+        else:
+            run = 1
+        previous = current
+        best = max(best, run)
+    return best
+
+
+def supplement_rates(days: int) -> list[dict]:
+    """Einnahmequote je Supplement in den letzten Tagen, beste zuerst.
+
+    Heute zaehlt nur mit, was schon genommen ist - sonst drueckt der offene Abend die Quote.
+    """
+    today = db.today()
+    rows = db.query(
+        """
+        SELECT s.id, s.name, s.unit, s.shape, s.color, s.color2,
+               COUNT(*) AS total, COALESCE(SUM(i.taken), 0) AS done
+          FROM intakes i JOIN supplements s ON s.id = i.supplement_id
+         WHERE i.day BETWEEN ? AND ? AND (i.day < ? OR i.taken = 1)
+         GROUP BY s.id
+        """,
+        ((today - timedelta(days=days - 1)).isoformat(), today.isoformat(), today.isoformat()),
+    )
+    out = [
+        {**dict(row), "look": look.look(dict(row)), "percent": round(row["done"] * 100 / row["total"])}
+        for row in rows
+    ]
+    out.sort(key=lambda r: (-r["percent"], r["name"].lower()))
+    return out
+
+
+def pieces_taken() -> float:
+    """Alles, was je abgehakt wurde, in Stueck (ohne Pulver und Fluessiges)."""
+    row = db.one(
+        """
+        SELECT COALESCE(SUM(i.amount), 0) AS n
+          FROM intakes i JOIN supplements s ON s.id = i.supplement_id
+         WHERE i.taken = 1 AND s.unit NOT IN ('Gramm', 'ml', 'Messlöffel', 'Beutel')
+        """
+    )
+    return row["n"]
+
+
+def comeback(overview: list[dict]) -> dict | None:
+    """Nach einer Pause: wie lange sie war und ob der Vorrat fuer den Neustart reicht."""
+    today = db.today()
+    last = db.one(
+        "SELECT MAX(day) AS day FROM intakes WHERE taken = 1 AND day <= ?", (today.isoformat(),)
+    )["day"]
+    if last is None:
+        return None
+    last_day = date.fromisoformat(last)
+    gap = (today - last_day).days
+    if gap < COMEBACK_DAYS:
+        return None
+    planned = [e for e in overview if e["supplement"]["active"] and e["usage"] > 0]
+    if not planned:
+        return None
+    planned.sort(key=lambda e: e["days_left"])
+    return {
+        "last_day": last_day,
+        "gap": gap,
+        "missing": [e["supplement"]["name"] for e in planned if e["days_left"] < 1],
+        "first_empty": planned[0],
+        "count": len(planned),
+    }

@@ -105,12 +105,19 @@ freigeben – dann läuft es aber unverschlüsselt, also mindestens ein starkes
 
 ### Weboberfläche
 
-- **Heute** – Tagesplan nach Zeit-Slots, einzeln oder slotweise abhaken,
-  Fortschritt und Serie. Über die Pfeile kommst du zu anderen Tagen.
-- **Supplemente** – Name, Marke, Einheit, Artikel-Link und der Einnahmeplan:
-  pro Slot Menge und Wochentage. Pausieren statt löschen erhält die Historie.
-- **Vorrat** – pro Supplement Bestand, Tagesverbrauch, Reichweite in Tagen und
-  das Datum „leer am“. Packungen anlegen, Bestand korrigieren, Preise erfassen.
+- **Heute** – die Schale zeigt in 3D, was noch offen ist, ihr Rand ist der
+  Fortschritt. Abgehakt wird in der Liste, einzeln oder slotweise, mit
+  Rückgängig. Eine Pille in der Schale antippen zeigt ihren Namen, wischen
+  schubst sie. Über die Wochenleiste kommst du zu anderen Tagen, bis eine Woche
+  voraus. Nach einer Pause ab 4 Tagen steht oben, ob der Vorrat für den
+  Neustart reicht.
+- **Supplemente** – Name, Marke, Einheit, Artikel-Link, Einnahmeplan (pro Slot
+  Menge und Wochentage) und Aussehen der Pille mit 3D-Vorschau. Ohne eigene
+  Wahl rät `app/look.py` Form und Farbe aus Name und Einheit. Pausieren statt
+  löschen erhält die Historie.
+- **Vorrat** – pro Supplement eine Dose, so voll wie der Bestand, dazu
+  Reichweite in Tagen und Verbrauch. Packungen anlegen, Bestand korrigieren,
+  Preise erfassen.
 - **Gewicht** – Waage fotografieren, Rahmen über die Zahl ziehen, Wert prüfen
   und speichern. Darunter Kurve mit 7-Tage-Mittel und die Liste der Einträge.
   Gelesen wird die Anzeige direkt über ihre leuchtenden Balken, siehe
@@ -120,9 +127,13 @@ freigeben – dann läuft es aber unverschlüsselt, also mindestens ein starkes
   einem Feld mit Plus und Minus in 0,1er-Schritten, eine Fehlerkennung landet
   also nie ungeprüft in der Datenbank. Ein Eintrag je Tag, erneutes Speichern
   überschreibt ihn.
-- **Verlauf** – Quote der letzten 14–90 Tage als Heatmap und Tabelle.
+- **Verlauf** – Quote, Serien und volle Tage, der Zeitraum (30, 90 oder 180 Tage)
+  als Blister und als Tabelle, dazu die Quote je Supplement.
 - **Einstellungen** – Zeit-Slots, Erinnerungsintervall, Ruhezeiten,
   Codewörter, Warnschwelle für den Vorrat, Testnachricht, Pillenbox-Chips.
+
+Ohne WebGL zeigt die Oberfläche einfache SVG-Pillen und einen Balken, alles
+andere funktioniert gleich. Bei „Bewegung reduzieren“ steht die 3D-Szene still.
 
 ### Pillenbox mit NFC
 
@@ -221,6 +232,16 @@ winget install --id UB-Mannheim.TesseractOCR
 Der Standardpfad `C:\Program Files\Tesseract-OCR\tesseract.exe` wird
 automatisch gefunden.
 
+### Tests
+
+```bash
+.venv/bin/pip install pytest
+.venv/bin/python -m pytest -q tests
+```
+
+Die Tests nutzen eine leere Datenbank im Temp-Ordner. Telegram, Zentrale und
+authgate sind dabei abgeschaltet.
+
 ## 8. Updates über Git
 
 Auf dem Entwicklungsrechner:
@@ -292,13 +313,20 @@ sqlite3 /opt/supbot/data/supbot.db ".backup '/root/supbot-$(date +%F).db'"
 app/
   config.py      .env-Auswertung und Einstellungen
   db.py          SQLite-Schema, Verbindung, Settings-Tabelle
+  look.py        Form und Farben der Pillen
   services.py    Tagesplan, Abhaken, Vorrat, Reichweite, Verlauf
   weight.py      Tagesgewicht speichern, Statistik, Fotos aufräumen
   ocr.py         Sieben-Segment-Decoder plus Tesseract als Rückfall
   telegram.py    Bot: Polling, Erinnerungsschleife, Befehle, Buttons
   main.py        FastAPI-Routen, Login, Task-Start
   templates/     Jinja2-Seiten
-  static/        CSS und ein bisschen JS
+  static/
+    app.js                 Abhaken, Toast, Konfetti; lädt das 3D-Modul bei Bedarf
+    pillen.js              Schale, Dosen, Vorschau und Pillen-Bilder (three.js)
+    pillen-vendor.min.js   three.js + cannon-es, gebaut mit tools/3d/
+    style.css, theme.js    Gestaltung wie Essen und Uhr & Ring, Hell/Dunkel
+tests/           pytest
+tools/3d/        Bauanleitung für pillen-vendor.min.js
 tessdata/
   ssd.traineddata      Tesseract-Modell für Sieben-Segment-Anzeigen
 deploy/

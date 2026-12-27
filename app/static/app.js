@@ -1,9 +1,25 @@
-// Abhaken ohne Seitenreload.
+// Abhaken ohne Neuladen, dazu alles, was sich bewegt.
 (function () {
   "use strict";
 
+  var $ = function (id) { return document.getElementById(id); };
+  var calm = window.matchMedia("(prefers-reduced-motion: reduce)");
+  var schale = null; // 3D-Schale, sobald sie geladen ist
+
   // Eigener Kalender statt der Browser-Datumsfelder (datepick.js)
   if (window.DatePick) window.DatePick.enhanceAll(document, { clearable: true });
+
+  // Zurueck: am Handy zur Zentrale, am PC zu domainz
+  (function () {
+    var link = $("hub-back");
+    if (!link || window.matchMedia("(pointer: coarse)").matches) return;
+    link.href = "https://domainz.fabian-social.dev/";
+    link.title = "Zurück zu domainz";
+    link.setAttribute("aria-label", link.title);
+    $("hub-back-label").textContent = "domainz";
+  })();
+
+  // ------------------------------------------------------------ Kleine Helfer
 
   // Animation neu starten, auch wenn die Klasse schon gesetzt war
   function replay(el, cls) {
@@ -13,40 +29,93 @@
     el.classList.add(cls);
   }
 
-  function confetti() {
-    if (document.body.hasAttribute("data-no-confetti")) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    var colors = ["#0f766e", "#3fb9a8", "#5b6fd6", "#e3a547", "#f07167", "#8c9cf0"];
-    for (var i = 0; i < 70; i++) {
-      var piece = document.createElement("span");
-      piece.className = "confetti";
-      piece.style.left = Math.random() * 100 + "vw";
-      piece.style.background = colors[i % colors.length];
-      piece.style.setProperty("--y0", (-10 - Math.random() * 20) + "vh");
-      piece.style.setProperty("--dx", (Math.random() * 160 - 80) + "px");
-      piece.style.setProperty("--rot", (Math.random() * 900 - 450) + "deg");
-      piece.style.setProperty("--dur", (1.4 + Math.random() * 1.2) + "s");
-      piece.style.animationDelay = Math.random() * .25 + "s";
-      piece.addEventListener("animationend", function () { this.remove(); });
-      document.body.appendChild(piece);
-    }
+  function buzz(pattern) {
+    if (!calm.matches && navigator.vibrate) try { navigator.vibrate(pattern); } catch (e) { /* nicht erlaubt */ }
   }
 
-  function updateProgress(stats) {
-    var bar = document.getElementById("progress-bar");
-    var text = document.getElementById("progress-text");
-    var ring = bar && bar.closest(".progress-ring");
-    var wasFull = ring && ring.classList.contains("full");
+  var toastTimer = null;
+  function toast(text, action) {
+    var el = $("toast");
+    el.textContent = "";
+    var span = document.createElement("span");
+    span.textContent = text;
+    el.appendChild(span);
+    if (action) {
+      var button = document.createElement("button");
+      button.type = "button";
+      button.textContent = action.label;
+      button.addEventListener("click", function () { el.hidden = true; action.run(); });
+      el.appendChild(button);
+    }
+    el.hidden = true;
+    void el.offsetWidth;
+    el.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { el.hidden = true; }, action ? 6000 : 3000);
+  }
+
+  function post(url) {
+    return fetch(url, { method: "POST" }).then(function (r) {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    });
+  }
+
+  // Kapsel-Konfetti: springt aus der Schale und regnet herunter
+  function confetti() {
+    if (document.body.hasAttribute("data-no-confetti") || calm.matches || document.hidden) return;
+    var box = ($("schale") || document.body).getBoundingClientRect();
+    var x = box.left + box.width / 2, y = Math.max(80, box.top + box.height * 0.45);
+    var pairs = [["#e76631", "#ffe2c2"], ["#efa12f", "#fff3da"], ["#659468", "#e3eedd"], ["#c95771", "#fadfe2"], ["#4785ad", "#dcebf3"]];
+    var layer = document.createElement("div");
+    layer.className = "confetti";
+    document.body.appendChild(layer);
+    for (var i = 0; i < 44; i++) {
+      var bit = document.createElement("i");
+      var pair = pairs[i % pairs.length];
+      bit.style.background = "linear-gradient(" + pair[0] + " 50%, " + pair[1] + " 50%)";
+      layer.appendChild(bit);
+      var angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.5;
+      var far = 130 + Math.random() * 260;
+      var dx = Math.cos(angle) * far, dy = Math.sin(angle) * far;
+      var spin = (Math.random() - 0.5) * 900;
+      bit.animate([
+        { transform: "translate(" + x + "px," + y + "px) scale(.3)", opacity: 1, easing: "cubic-bezier(.1,.7,.3,1)" },
+        { transform: "translate(" + (x + dx) + "px," + (y + dy) + "px) rotate(" + spin + "deg)", opacity: 1, offset: 0.35, easing: "cubic-bezier(.5,0,.9,.6)" },
+        { transform: "translate(" + (x + dx * 1.35) + "px," + (window.innerHeight + 40) + "px) rotate(" + spin * 2.2 + "deg)", opacity: 1 }
+      ], { duration: 1700 + Math.random() * 1100, delay: Math.random() * 120, fill: "both" });
+    }
+    setTimeout(function () { layer.remove(); }, 3200);
+  }
+
+  // ------------------------------------------------------------ Stand anzeigen
+
+  function updateProgress(data) {
+    var stats = data.stats;
     var full = stats.total > 0 && stats.done === stats.total;
-    if (bar) bar.style.width = stats.percent + "%";
+    var box = $("schale");
+    var wasFull = box && box.classList.contains("full");
+    var text = $("progress-text");
     if (text && text.textContent !== stats.done + "/" + stats.total) {
       text.textContent = stats.done + "/" + stats.total;
       replay(text, "bump");
     }
-    var percent = document.getElementById("progress-percent");
-    if (percent) percent.textContent = stats.percent + " %";
-    if (ring) ring.classList.toggle("full", full);
-    if (full && ring && !wasFull) confetti();
+    if ($("progress-bar")) $("progress-bar").style.width = stats.percent + "%";
+    if ($("week-bar")) {
+      $("week-bar").style.width = stats.percent + "%";
+      $("week-bar").closest(".wday").classList.toggle("logged", stats.done > 0);
+    }
+    if ($("progress-percent")) $("progress-percent").textContent = stats.percent + " %";
+    if ($("progress-rest")) $("progress-rest").textContent = full ? "alles genommen" : "noch " + stats.open + " offen";
+    if (box) box.classList.toggle("full", full);
+
+    if ($("serie")) $("serie").textContent = data.streak + (data.streak === 1 ? " Tag" : " Tage");
+    var restart = $("neustart");
+    if (restart && stats.done > 0) restart.classList.add("weg");
+    if (full && !wasFull) {
+      buzz([12, 60, 18]);
+      setTimeout(confetti, schale ? 900 : 0);
+    }
   }
 
   function refreshSlot(slotEl) {
@@ -54,65 +123,81 @@
     var boxes = slotEl.querySelectorAll("input[data-intake]");
     var done = 0;
     boxes.forEach(function (box) { if (box.checked) done += 1; });
-    var meta = slotEl.querySelector(".slot-head .muted");
-    if (meta) meta.textContent = meta.textContent.replace(/\d+\/\d+$/, done + "/" + boxes.length);
-    var wasComplete = slotEl.classList.contains("complete");
-    slotEl.classList.toggle("complete", done === boxes.length);
-    if (done === boxes.length && !wasComplete) replay(slotEl, "celebrate");
-    var button = slotEl.querySelector("[data-slot-done]");
-    if (button) button.hidden = done === boxes.length;
-    var pill = slotEl.querySelector("[data-slot-pill]");
-    if (pill) pill.hidden = done !== boxes.length;
+    var complete = done === boxes.length;
+    var count = slotEl.querySelector("[data-slot-count]");
+    if (count) count.textContent = done + "/" + boxes.length;
+    slotEl.classList.toggle("complete", complete);
+    slotEl.querySelector("[data-slot-done]").hidden = complete;
+    slotEl.querySelector("[data-slot-pill]").hidden = !complete;
   }
+
+  // Eine Zeile umschalten: Haken, Bild und 3D-Pillen. delay staffelt mehrere.
+  function show(input, taken, delay) {
+    input.checked = taken;
+    if (schale) schale.setzen(Number(input.dataset.intake), taken, (delay || 0) / 1000);
+    setTimeout(function () {
+      var label = input.closest(".check");
+      label.classList.toggle("checked", taken);
+      if (taken) replay(label, "pop");
+      else label.querySelector(".when").textContent = "";
+    }, delay || 0);
+  }
+
+  function failed() { toast("Konnte nicht gespeichert werden."); }
+
+  // ------------------------------------------------------------ Abhaken
 
   document.addEventListener("change", function (event) {
     var input = event.target.closest("input[data-intake]");
     if (!input) return;
-    var label = input.closest(".check");
-    label.classList.toggle("checked", input.checked);
-    if (input.checked) replay(label, "pop");
+    var wanted = input.checked;
     input.disabled = true;
-
-    fetch("/api/intake/" + input.dataset.intake + "/toggle", { method: "POST" })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    show(input, wanted);
+    buzz(8);
+    post("/api/intake/" + input.dataset.intake + "/toggle")
       .then(function (data) {
-        input.checked = data.taken;
-        label.classList.toggle("checked", data.taken);
-        updateProgress(data.stats);
+        if (data.taken !== wanted) show(input, data.taken); // war schon woanders abgehakt
+        updateProgress(data);
         refreshSlot(input.closest(".slot"));
       })
-      .catch(function () {
-        input.checked = !input.checked;
-        label.classList.toggle("checked", input.checked);
-        alert("Konnte nicht gespeichert werden.");
-      })
+      .catch(function () { show(input, !wanted); failed(); })
       .finally(function () { input.disabled = false; });
   });
+
+  // Mehrere auf einmal genommen; "Rueckgaengig" nimmt genau diese zurueck
+  function takeAll(inputs, data) {
+    inputs.forEach(function (input, i) { show(input, true, i * 140); });
+    document.querySelectorAll(".slot").forEach(refreshSlot);
+    updateProgress(data);
+    if (!inputs.length) return;
+    toast(inputs.length === 1 ? "1 Einnahme abgehakt" : inputs.length + " Einnahmen abgehakt", {
+      label: "Rückgängig",
+      run: function () {
+        inputs.reduce(function (chain, input) {
+          return chain.then(function () {
+            if (!input.checked) return null;
+            return post("/api/intake/" + input.dataset.intake + "/toggle").then(function (data) {
+              show(input, data.taken);
+              refreshSlot(input.closest(".slot"));
+              updateProgress(data);
+            });
+          });
+        }, Promise.resolve()).catch(failed);
+      }
+    });
+  }
+  function openInputs(root) {
+    return Array.prototype.filter.call(root.querySelectorAll("input[data-intake]"), function (i) { return !i.checked; });
+  }
 
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-slot-done]");
     if (!button) return;
-    event.preventDefault();
+    var inputs = openInputs(button.closest(".slot"));
     button.disabled = true;
-    var slotId = button.dataset.slotDone;
-    var day = button.dataset.day;
-    fetch("/api/slot/" + slotId + "/done?day=" + encodeURIComponent(day), { method: "POST" })
-      .then(function (r) { return r.json(); })
-      .then(function (data) {
-        var slotEl = button.closest(".slot");
-        var delay = 0;
-        slotEl.querySelectorAll("input[data-intake]").forEach(function (box) {
-          if (box.checked) return;
-          box.checked = true;
-          var label = box.closest(".check");
-          // Haken nacheinander setzen, nicht alle auf einmal
-          setTimeout(function () { label.classList.add("checked"); replay(label, "pop"); }, delay);
-          delay += 70;
-        });
-        updateProgress(data.stats);
-        refreshSlot(slotEl);
-      })
-      .catch(function () { alert("Konnte nicht gespeichert werden."); })
+    post("/api/slot/" + button.dataset.slotDone + "/done?day=" + encodeURIComponent(button.dataset.day))
+      .then(function (data) { takeAll(inputs, data); })
+      .catch(failed)
       .finally(function () { button.disabled = false; });
   });
 
@@ -120,36 +205,147 @@
   document.addEventListener("click", function (event) {
     var button = event.target.closest("[data-day-done]");
     if (!button) return;
-    event.preventDefault();
+    var inputs = openInputs(document);
     button.disabled = true;
-    fetch("/api/day/done?source=nfc&day=" + encodeURIComponent(button.dataset.dayDone), { method: "POST" })
-      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+    post("/api/day/done?source=nfc&day=" + encodeURIComponent(button.dataset.dayDone))
       .then(function (data) {
-        document.querySelectorAll(".slot").forEach(function (slotEl) {
-          slotEl.querySelectorAll("input[data-intake]").forEach(function (box) {
-            box.checked = true;
-            box.closest(".check").classList.add("checked");
-          });
-          refreshSlot(slotEl);
-        });
-        updateProgress(data.stats);
-        button.closest("[data-day-box]").outerHTML =
-          '<div class="alert ok"><svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" ' +
-          'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-          '<circle cx="12" cy="12" r="9.5"/><path d="m8.5 12 2.5 2.5 4.5-5"/></svg>' +
-          '<div>Erledigt – gut gemacht!</div></div>';
-        confetti();
+        takeAll(inputs, data);
+        button.closest("[data-day-box]").remove();
       })
-      .catch(function () {
-        button.disabled = false;
-        alert("Konnte nicht gespeichert werden.");
-      });
+      .catch(function () { button.disabled = false; failed(); });
+  });
+
+  // ------------------------------------------------------------ Formulare
+
+  document.addEventListener("submit", function (event) {
+    var ask = (event.submitter && event.submitter.dataset.confirm) || event.target.dataset.confirm;
+    if (ask && !confirm(ask)) event.preventDefault();
   });
 
   // Plan-Zeile im Supplement-Formular (und Gewichtserinnerung) optisch mitschalten
   document.addEventListener("change", function (event) {
     var input = event.target.closest('.slot-row input[type="checkbox"][name^="slot_"], .slot-row input[type="checkbox"][name="weight_reminder_enabled"]');
-    if (!input) return;
-    input.closest(".slot-row").classList.toggle("on", input.checked);
+    if (input) input.closest(".slot-row").classList.toggle("on", input.checked);
   });
+
+  // ------------------------------------------------------------ Hinweise am Blister
+
+  (function () {
+    var tip = null;
+    function hide() { if (tip) { tip.remove(); tip = null; } }
+    function open(event) {
+      var el = event.target.closest && event.target.closest("[data-tip]");
+      hide();
+      if (!el) return;
+      tip = document.createElement("div");
+      tip.className = "tip";
+      tip.textContent = el.dataset.tip;
+      document.body.appendChild(tip);
+      var box = el.getBoundingClientRect(), half = tip.offsetWidth / 2 + 8;
+      tip.style.left = Math.min(Math.max(box.left + box.width / 2, half), document.documentElement.clientWidth - half) + "px";
+      tip.style.top = box.top - 7 + "px";
+    }
+    document.addEventListener("pointerover", open);
+    document.addEventListener("focusin", open);
+    document.addEventListener("scroll", hide, true);
+    // Auf schmalen Schirmen steht der Blister beim neuesten Tag
+    var blister = document.querySelector(".blister");
+    if (blister) blister.scrollLeft = blister.scrollWidth;
+  })();
+
+  // ------------------------------------------------------------ 3D
+
+  // Fertige Pillen-Bilder bleiben im Browser liegen: nach dem ersten Besuch braucht eine
+  // Seite mit nur kleinen Bildern die 3D-Bibliothek gar nicht mehr.
+  var CACHE = "supbot.pille2:";
+  function paintThumb(el, url) {
+    var img = new Image();
+    img.alt = "";
+    img.src = url;
+    img.decode().then(function () { el.textContent = ""; el.appendChild(img); el.classList.add("ready"); })
+      .catch(function () { /* SVG bleibt stehen */ });
+  }
+  function thumbs() {
+    var missing = {};
+    document.querySelectorAll("[data-pille]").forEach(function (el) {
+      var d = el.dataset, key = [d.shape, d.color, d.color2, d.n].join("|"), url = null;
+      try { url = localStorage.getItem(CACHE + key); } catch (e) { /* kein Speicher */ }
+      if (url) return paintThumb(el, url);
+      (missing[key] = missing[key] || []).push(el);
+    });
+    var keys = Object.keys(missing);
+    if (!keys.length) return Promise.resolve();
+    return import("pillen").then(function (m) {
+      var urls = m.bilder(keys.map(function (key) {
+        var k = key.split("|");
+        return { shape: k[0], color: k[1], color2: k[2], anzahl: Number(k[3]) };
+      }));
+      keys.forEach(function (key, i) {
+        try { localStorage.setItem(CACHE + key, urls[i]); } catch (e) { /* voll: dann eben jedes Mal neu */ }
+        missing[key].forEach(function (el) { paintThumb(el, urls[i]); });
+      });
+    });
+  }
+
+  function startBowl() {
+    var canvas = $("schale-canvas");
+    if (!canvas) return Promise.resolve();
+    var items = JSON.parse($("schale-daten").textContent);
+    var name = $("schale-name"), nameTimer = null;
+    return import("pillen").then(function (m) {
+      // Was waehrend des Ladens abgehakt wurde, gehoert nicht mehr in die Schale
+      items.forEach(function (p) {
+        var input = document.querySelector('input[data-intake="' + p.id + '"]');
+        if (input) p.taken = input.checked;
+      });
+      // Erst sichtbar machen: eine ausgeblendete Zeichenflaeche hat keine Groesse
+      $("schale").classList.add("in3d");
+      schale = m.schale(canvas, items, {
+        anzeigen: function (id) {
+          clearTimeout(nameTimer);
+          var p = items.find(function (x) { return x.id === id; });
+          name.hidden = !p;
+          if (!p) return;
+          name.textContent = p.name + " · " + p.text;
+          replay(name, "bump");
+          buzz(6);
+          var input = document.querySelector('input[data-intake="' + id + '"]');
+          if (input) replay(input.closest(".check"), "hint");
+          nameTimer = setTimeout(function () { name.hidden = true; }, 2600);
+        }
+      });
+    }).catch(function (err) {
+      $("schale").classList.remove("in3d");
+      throw err;
+    });
+  }
+
+  function startJars() {
+    var jars = document.querySelectorAll("[data-dose]");
+    if (!jars.length) return Promise.resolve();
+    return import("pillen").then(function (m) { m.dosen(Array.prototype.slice.call(jars)); });
+  }
+
+  function startPreview() {
+    var canvas = $("vorschau"), form = $("sup-form");
+    if (!canvas) return Promise.resolve();
+    var look = function () {
+      return { shape: form.elements.shape.value, color: form.elements.color.value, color2: form.elements.color2.value };
+    };
+    var second = function () { $("color2-label").hidden = ["kapsel", "pulver", "softgel"].indexOf(look().shape) < 0; };
+    second();
+    return import("pillen").then(function (m) {
+      var paint = m.vorschau(canvas, look());
+      form.addEventListener("input", function (event) {
+        if (["shape", "color", "color2"].indexOf(event.target.name) < 0) return;
+        second();
+        paint(look());
+      });
+    });
+  }
+
+  // Ohne WebGL (oder altem Browser) bleibt die Seite mit SVG-Bildern und Balken voll nutzbar
+  [startBowl, startJars, startPreview, thumbs].reduce(function (chain, start) {
+    return chain.then(start).catch(function (err) { console.warn("3D nicht verfügbar:", err); });
+  }, Promise.resolve()).then(function () { document.documentElement.classList.add("bereit"); });
 })();

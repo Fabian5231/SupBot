@@ -3,117 +3,116 @@
 {% block title %}Heute · SupBot{% endblock %}
 
 {% block content %}
-<section class="hero">
-  <div class="hero-head">
-    <a class="ghost-btn" href="/?day={{ prev_day }}" title="Vortag" aria-label="Vortag">{{ icon("chevron-left") }}</a>
-    <div>
-      <h1>{{ "Heute" if is_today else day|de_date }}</h1>
-      <p class="muted">{{ day.strftime("%A, %d.%m.%Y")|replace("Monday","Montag")|replace("Tuesday","Dienstag")|replace("Wednesday","Mittwoch")|replace("Thursday","Donnerstag")|replace("Friday","Freitag")|replace("Saturday","Samstag")|replace("Sunday","Sonntag") }}</p>
+<div class="daynav">
+  <div class="day-heading">
+    <h1>{{ "Heute" if is_today else day|de_weekday }}</h1>
+    <div class="day-buttons">
+      <span class="daynav-label">{{ icon("calendar", 18) }}{{ (day|de_weekday ~ ", ") if is_today }}{{ day|de_long }}<span class="current-year"> {{ day.year }}</span></span>
+      {% if not is_today %}<a class="chip" href="/">Heute</a>{% endif %}
     </div>
-    <a class="ghost-btn" href="/?day={{ next_day }}" title="Folgetag" aria-label="Folgetag">{{ icon("chevron-right") }}</a>
   </div>
-
-  <div class="progress-ring{{ ' full' if stats.total and stats.done == stats.total }}">
-    <div class="progress-meta">
-      <strong id="progress-text">{{ stats.done }}/{{ stats.total }}</strong>
-      <span class="muted">erledigt</span>
-      {% if streak %}<span class="badge streak">🔥 {{ streak }} Tage Serie</span>{% endif %}
-      <span class="percent" id="progress-percent">{{ stats.percent }} %</span>
+  <div class="week-nav">
+    <a class="icon-button" href="/?day={{ prev_day }}" aria-label="Tag davor" title="Tag davor">{{ icon("chevron-left", 22) }}</a>
+    <div class="week" role="group" aria-label="Woche, Balken für erledigte Einnahmen">
+      {% for d in week %}
+      {% if d.locked %}<span class="wday locked">{% else %}<a class="wday {{ 'today' if d.is_today }} {{ 'logged' if d.done }}" href="/?day={{ d.day }}" {{ 'aria-current="date"'|safe if d.day == day }}
+         aria-label="{{ d.day|de_weekday }}, {{ d.day|de_long }}{% if d.total %}, {{ d.done }} von {{ d.total }}{% endif %}">{% endif %}
+        <span class="wday-name">{{ d.weekday }}</span>
+        <span class="wday-num">{{ d.day.day }}</span>
+        <span class="wday-bar"><i {{ 'id="week-bar"'|safe if d.day == day }} style="width: {{ d.percent }}%"></i></span>
+      {% if d.locked %}</span>{% else %}</a>{% endif %}
+      {% endfor %}
     </div>
-    <div class="bar"><span id="progress-bar" style="width: {{ stats.percent }}%"></span></div>
-  </div>
-
-  {% if is_today %}
-  <div class="nfc-scan" data-nfc-only hidden>
-    <button class="btn ghost" type="button" data-nfc-scan>{{ icon("nfc", 18) }}Box scannen</button>
-    <span class="muted small" data-nfc-status></span>
-  </div>
-  {% endif %}
-</section>
-
-{% if low %}
-<div class="alert">
-  {{ icon("cart") }}
-  <div>
-    <strong>Nachbestellen:</strong>
-    {% for entry in low %}
-      <a href="/vorrat">{{ entry.supplement.name }}</a> <span class="muted">({{ entry.days_left }} T)</span>{{ "," if not loop.last }}
-    {% endfor %}
+    {% if next_day %}<a class="icon-button" href="/?day={{ next_day }}" aria-label="Tag danach" title="Tag danach">{{ icon("chevron-right", 22) }}</a>
+    {% else %}<span class="icon-button off">{{ icon("chevron-right", 22) }}</span>{% endif %}
   </div>
 </div>
-{% endif %}
 
-{% if not plan %}
-<div class="card empty">
-  <p>Für diesen Tag ist nichts geplant.</p>
-  <a class="btn" href="/supplemente">Supplement anlegen</a>
-</div>
-{% endif %}
-
-{% for slot in plan %}
-{% include "_slot.html" %}
-{% endfor %}
-
-<section class="card slot weight-slot {{ 'complete' if weight_day.done }}">
-  <header class="slot-head">
-    <div>
-      <h2>Gewicht hinterlegen</h2>
-      <span class="muted">
-        {% if weight_day.done %}
-          {{ weight_day.measurement.weight_kg|de_weight }} kg
-          {%- if weight_day.measurement.updated_at %} · {{ weight_day.measurement.updated_at[11:16] }} Uhr{% endif %}
-        {% elif weight_day.skipped %}
-          {{ weight_day.time }} Uhr · für heute übersprungen
-        {% elif weight_day.scheduled %}
-          {{ weight_day.time }} Uhr · noch offen
-        {% else %}
-          Tagesgewicht
-        {% endif %}
-      </span>
-    </div>
-    {% if weight_day.done %}
-      <span class="pill done">{{ icon("check", 14) }}Erledigt</span>
-    {% elif weight_day.skipped %}
-      <span class="pill">Übersprungen</span>
-    {% else %}
-      <a class="btn small" href="/gewicht{{ '' if is_today else '?day=' ~ day }}">{{ icon("camera", 15) }}{{ 'Wiegen' if is_today else 'Nachtragen' }}</a>
-    {% endif %}
-  </header>
-
-  <div class="weight-slot-foot">
-    <a class="weight-slot-link" href="/gewicht">
-      {% if weight_summary %}
-        <span>
-          {% if weight_day.done %}
-            Verlauf öffnen
-          {% else %}
-            Zuletzt <strong>{{ weight_summary.latest|de_weight }} kg</strong> <span class="muted">({{ weight_summary.latest_day|de_short }})</span>
-          {% endif %}
-        </span>
-        {% if weight_summary.delta7 is not none %}
-          <span class="weight-slot-delta {{ 'up' if weight_summary.delta7 > 0 else 'down' if weight_summary.delta7 < 0 }}">
-            {{ weight_summary.delta7|de_delta }} kg <span class="muted small">7 T</span>
-          </span>
-        {% endif %}
+{% if comeback %}
+<section class="card neustart" id="neustart">
+  <span class="neustart-art">{{ icon("spark", 26) }}</span>
+  <div class="grow">
+    <h2>Bereit für den Neustart?</h2>
+    <p>
+      Zuletzt am {{ comeback.last_day|de_long }}, das ist {{ comeback.gap }} Tage her.
+      {% if best_streak > 1 %}Deine beste Serie waren <strong>{{ best_streak }} Tage</strong>.{% endif %}
+      {% if comeback.missing %}
+        Vorher nachkaufen: <strong>{{ comeback.missing|join(", ") }}</strong>.
       {% else %}
-        <span class="muted">Noch kein Eintrag</span>
+        Vorrat ist für alles da. {{ comeback.first_empty.supplement.name }} geht als Erstes aus, in {{ comeback.first_empty.days_left }} Tagen.
       {% endif %}
-      {{ icon("chevron-right", 16) }}
-    </a>
-    {% if is_today and weight_day.scheduled and not weight_day.done %}
-      <form method="post" action="/gewicht/ueberspringen" class="weight-skip-form">
-        <input type="hidden" name="day" value="{{ day }}">
-        {% if weight_day.skipped %}
-          <input type="hidden" name="skip" value="0">
-          <button class="btn-text" type="submit">Wieder erinnern</button>
-        {% else %}
-          <input type="hidden" name="skip" value="1">
-          <button class="btn-text" type="submit">Heute überspringen</button>
-        {% endif %}
-      </form>
-    {% endif %}
+    </p>
   </div>
 </section>
+{% endif %}
+
+<div class="day-body">
+  <div class="day-side">
+    <section class="card tagesschale" aria-label="Tagesbilanz">
+      <header class="schale-head">
+        <h2>Tagesration</h2>
+        {% if is_today %}<button class="link-button" type="button" data-nfc-scan data-nfc-only hidden>{{ icon("nfc", 18) }}Box scannen</button>{% endif %}
+      </header>
+      {% include "_schale.html" %}
+      <p class="muted small nfc-status" data-nfc-status></p>
+      <div class="fakten">
+        <a class="fakt" href="/verlauf">{{ icon("flame", 21, "c-fair") }}<span>Serie</span>
+          <b><span id="serie">{{ streak }} {{ "Tag" if streak == 1 else "Tage" }}</span>{% if best_streak > streak %} <em>/ {{ best_streak }}</em>{% endif %}</b></a>
+        {% if first_empty %}
+        <a class="fakt" href="/vorrat">{{ icon("stock", 21, "c-blau") }}<span>Vorrat</span>
+          <b class="{{ 'c-bad' if low }}">{% if first_empty.days_left < 1 %}{{ first_empty.supplement.name }} leer{% else %}bis {{ first_empty.empty_on|de_short }}{% endif %}</b></a>
+        {% endif %}
+      </div>
+    </section>
+
+    <section class="card gewicht-karte {{ 'done' if weight_day.done }}">
+      <a class="gewicht-link" href="/gewicht{{ '' if is_today or weight_day.done else '?day=' ~ day }}">
+        <span class="gewicht-art">{{ icon("check" if weight_day.done else "weight", 24) }}</span>
+        <span class="grow">
+          <b>{% if weight_day.done %}{{ weight_day.measurement.weight_kg|de_weight }} kg{% else %}Gewicht eintragen{% endif %}</b>
+          <span class="muted small">
+            {%- if weight_day.done %}eingetragen{% if weight_day.measurement.updated_at %} um {{ weight_day.measurement.updated_at[11:16] }} Uhr{% endif %}
+            {%- elif weight_day.skipped %}heute übersprungen
+            {%- elif weight_summary %}zuletzt {{ weight_summary.latest|de_weight }} kg am {{ weight_summary.latest_day|de_short }}
+            {%- else %}noch kein Eintrag{% endif -%}
+          </span>
+        </span>
+        {{ icon("chevron-right", 20) }}
+      </a>
+      {% if is_today and weight_day.scheduled and not weight_day.done %}
+      <form method="post" action="/gewicht/ueberspringen">
+        <input type="hidden" name="day" value="{{ day }}">
+        <input type="hidden" name="skip" value="{{ '0' if weight_day.skipped else '1' }}">
+        <button class="link-button" type="submit">{{ "Wieder erinnern" if weight_day.skipped else "Heute überspringen" }}</button>
+      </form>
+      {% endif %}
+    </section>
+  </div>
+
+  <section class="card einnahmen" aria-labelledby="einnahmen-titel">
+    <div class="card-head">
+      <h2 id="einnahmen-titel">Einnahmen</h2>
+      <a class="link-button" href="/supplemente">Plan ändern</a>
+    </div>
+    {% if low %}
+    <div class="alert">
+      {{ icon("cart") }}
+      <div><strong>Nachbestellen:</strong>
+        {% for entry in low %}<a href="/vorrat">{{ entry.supplement.name }}</a> <span class="muted">({{ entry.days_left }} T)</span>{{ "," if not loop.last }}
+        {% endfor %}</div>
+    </div>
+    {% endif %}
+    {% if not plan %}
+    <div class="empty">
+      <p>Für diesen Tag ist nichts geplant.</p>
+      <a class="btn" href="/supplemente?neu=1">{{ icon("plus", 18) }}Supplement anlegen</a>
+    </div>
+    {% endif %}
+    {% for slot in plan %}
+    {% include "_slot.html" %}
+    {% endfor %}
+  </section>
+</div>
 {% endblock %}
 
 {% block scripts %}<script src="{{ static_url['nfc.js'] }}"></script>{% endblock %}

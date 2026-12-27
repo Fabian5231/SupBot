@@ -1,0 +1,17 @@
+{# Bild einer Pille. Das SVG steht sofort da, app.js legt das 3D-Bild darueber. #}
+{% macro pille(look, n=1, cls="") -%}
+<span class="pille {{ cls }}" data-pille data-shape="{{ look.shape }}" data-color="{{ look.color }}" data-color2="{{ look.color2 }}" data-n="{{ [n, 3]|min }}" aria-hidden="true">
+  <svg viewBox="0 0 48 48">
+    {%- if look.shape == "tablette" %}
+    <circle cx="24" cy="24" r="15" fill="{{ look.color }}" stroke="rgb(61 48 30 / 22%)"/><path d="M14 24h20" stroke="rgb(61 48 30 / 28%)" stroke-width="2"/>
+    {%- elif look.shape == "tropfen" %}
+    <path d="M24 7c7 9 12 15 12 21a12 12 0 0 1-24 0c0-6 5-12 12-21z" fill="{{ look.color }}"/>
+    {%- elif look.shape == "pulver" %}
+    <path d="M9 23h24l-3 15H12z" fill="{{ look.color }}"/><path d="M9 23c3-9 21-9 24 0z" fill="{{ look.color2 }}"/><path d="M33 26h11" stroke="{{ look.color }}" stroke-width="4" stroke-linecap="round"/>
+    {%- else %}
+    <g transform="rotate(48 24 24)"><rect x="15" y="6" width="18" height="36" rx="9" fill="{{ look.color2 if look.shape == 'kapsel' else look.color }}" stroke="rgb(61 48 30 / 18%)"/>
+    {%- if look.shape == "kapsel" %}<path d="M15 24v-9a9 9 0 0 1 18 0v9z" fill="{{ look.color }}"/>{% endif %}<path d="M19.5 20v-5a4.5 4.5 0 0 1 2-3.6" fill="none" stroke="rgb(255 255 255 / 65%)" stroke-width="2.2" stroke-linecap="round"/></g>
+    {%- endif %}
+  </svg>
+</span>
+{%- endmacro %}

@@ -175,7 +175,7 @@
     ).join("");
 
     const width = Math.max(280, wrap.clientWidth || 320);
-    const height = 220;
+    const height = width > 620 ? 320 : 230;
     const pad = { top: 12, right: 14, bottom: 24, left: 38 };
     const innerW = width - pad.left - pad.right;
     const innerH = height - pad.top - pad.bottom;
@@ -199,7 +199,7 @@
       const y = sy(v);
       gridLines.push(
         `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${width - pad.right}" y2="${y.toFixed(1)}" stroke="var(--line)" stroke-width="1"/>` +
-        `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--muted)">${nf1.format(v)}</text>`
+        `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="var(--muted)">${nf1.format(v)}</text>`
       );
     }
 
@@ -218,7 +218,7 @@
       const p = points[Math.round((i * (points.length - 1)) / (labelCount - 1 || 1))];
       const anchor = i === 0 ? "start" : i === labelCount - 1 ? "end" : "middle";
       xLabels.push(
-        `<text x="${sx(p.time).toFixed(1)}" y="${height - 6}" text-anchor="${anchor}" font-size="10" fill="var(--muted)">` +
+        `<text x="${sx(p.time).toFixed(1)}" y="${height - 6}" text-anchor="${anchor}" font-size="11" fill="var(--muted)">` +
         `${parseDay(p.day).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" })}</text>`
       );
     }
@@ -234,10 +234,10 @@
         <path d="${toPath(points)}" fill="none" stroke="var(--series-1)" stroke-width="2"
               stroke-linejoin="round" stroke-linecap="round"/>
         <path d="${toPath(avg)}" fill="none" stroke="var(--series-2)" stroke-width="2"
-              stroke-dasharray="5 4" stroke-linecap="round"/>
+              stroke-linejoin="round" stroke-linecap="round"/>
         ${dots}
         <text x="${Math.min(width - pad.right, sx(last.time)).toFixed(1)}" y="${lastLabelY.toFixed(1)}"
-              text-anchor="end" font-size="11" font-weight="600" fill="var(--text)">${nf1.format(last.value)}</text>
+              text-anchor="end" font-size="13" font-weight="650" fill="var(--text)">${nf1.format(last.value)}</text>
         <g id="crosshair" style="display:none">
           <line y1="${pad.top}" y2="${pad.top + innerH}" stroke="var(--muted)" stroke-width="1"/>
           <circle r="5" fill="var(--series-1)" stroke="var(--surface)" stroke-width="2"/>

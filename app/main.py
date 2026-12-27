@@ -23,10 +23,11 @@ from fastapi.responses import (
     RedirectResponse,
     Response,
 )
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, ocr, services, telegram, weight, zentrale
+from . import config, db, look, ocr, services, telegram, weight, zentrale
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
@@ -155,14 +156,21 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="SupBot", lifespan=lifespan, docs_url=None, redoc_url=None)
+# nginx komprimiert hier nur HTML; die 3D-Bibliothek schrumpft von 640 auf rund 170 KB
+app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=6)
 app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
 
 
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
+    if path.startswith("/static/"):
+        response = await call_next(request)
+        if request.query_params.get("v") and response.status_code == 200:
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
     # /zentrale/ weist sich per Token aus, nicht per Login-Cookie
-    if path.startswith(("/static", "/login", "/logout", "/healthz", "/zentrale/")):
+    if path.startswith(("/login", "/logout", "/healthz", "/zentrale/")):
         return await call_next(request)
     try:
         ok = await logged_in(request)
@@ -201,9 +209,13 @@ def render(request: Request, template: str, **context) -> HTMLResponse:
 
 
 templates.env.filters["amount"] = services.fmt_amount
+templates.env.filters["unit"] = services.fmt_unit
 templates.env.filters["weekdays"] = services.weekdays_label
 templates.env.filters["de_date"] = lambda d: d.strftime("%d.%m.%Y") if d else "–"
 templates.env.filters["de_short"] = lambda d: d.strftime("%d.%m.") if d else "–"
+templates.env.filters["de_long"] = lambda d: f"{d.day}. {services.MONTHS[d.month - 1]}"
+templates.env.filters["de_weekday"] = lambda d: services.WEEKDAY_LONG[d.weekday()]
+templates.env.filters["look"] = look.look
 templates.env.filters["euro"] = (
     lambda v: f"{v:,.2f}".replace(",", "_").replace(".", ",").replace("_", ".") + " €"
 )
@@ -227,6 +239,7 @@ templates.env.filters["de_delta"] = (
 )
 templates.env.globals["units"] = UNITS
 templates.env.globals["weekday_options"] = WEEKDAYS
+templates.env.globals["shapes"] = look.SHAPES
 
 
 def _static_url(name: str) -> str:
@@ -309,7 +322,12 @@ async def today_page(request: Request, day: str | None = None):
         current = date.fromisoformat(day) if day else db.today()
     except ValueError:
         current = db.today()
+    today = db.today()
+    last_day = today + timedelta(days=services.MAX_DAYS_AHEAD)
+    current = min(current, last_day)
     plan = services.day_plan(current)
+    overview = services.stock_overview()
+    threshold = db.get_int_setting("low_stock_days", 10)
     w_stats = weight.stats(weight.list_all())
     weight_summary = (
         {
@@ -326,12 +344,16 @@ async def today_page(request: Request, day: str | None = None):
         nav="today",
         day=current,
         prev_day=current - timedelta(days=1),
-        next_day=current + timedelta(days=1),
-        is_today=current == db.today(),
+        next_day=current + timedelta(days=1) if current < last_day else None,
+        is_today=current == today,
+        week=services.week(current),
         plan=plan,
         stats=services.day_stats(current),
         streak=services.streak(),
-        low=services.low_stock(db.get_int_setting("low_stock_days", 10)),
+        best_streak=services.longest_streak(),
+        low=services.low_stock(threshold, overview),
+        first_empty=services.first_empty(overview),
+        comeback=services.comeback(overview) if current == today else None,
         weight_summary=weight_summary,
         weight_day=weight.day_status(current),
     )
@@ -348,6 +370,7 @@ async def api_toggle(intake_id: int, request: Request):
         "id": intake_id,
         "taken": bool(updated["taken"]),
         "stats": services.day_stats(day),
+        "streak": services.streak(),
     }
 
 
@@ -355,7 +378,7 @@ async def api_toggle(intake_id: int, request: Request):
 async def api_slot_done(slot_id: int, day: str | None = None):
     current = date.fromisoformat(day) if day else db.today()
     services.complete_slot(current, slot_id, "web")
-    return {"ok": True, "stats": services.day_stats(current)}
+    return {"ok": True, "stats": services.day_stats(current), "streak": services.streak()}
 
 
 @app.post("/api/day/done")
@@ -367,7 +390,7 @@ async def api_day_done(day: str, source: str = "web"):
     if current > db.today():
         raise HTTPException(400, "Zukünftige Tage können nicht abgehakt werden")
     names = services.complete_day(current, "nfc" if source == "nfc" else "web")
-    return {"ok": True, "done": names, "stats": services.day_stats(current)}
+    return {"ok": True, "done": names, "stats": services.day_stats(current), "streak": services.streak()}
 
 
 # --------------------------------------------------------------------------
@@ -400,7 +423,7 @@ async def box_page(request: Request, key: str):
 # Supplemente
 # --------------------------------------------------------------------------
 @app.get("/supplemente", response_class=HTMLResponse)
-async def supplements_page(request: Request, edit: int | None = None):
+async def supplements_page(request: Request, edit: int | None = None, neu: int = 0):
     supplements = db.query(
         "SELECT * FROM supplements ORDER BY active DESC, name COLLATE NOCASE"
     )
@@ -420,6 +443,7 @@ async def supplements_page(request: Request, edit: int | None = None):
         slots=[dict(s) for s in slots],
         plan_map=plan_map,
         editing=dict(editing) if editing else None,
+        form_open=bool(editing or neu or not supplements),
     )
 
 
@@ -437,17 +461,21 @@ async def supplement_save(request: Request):
         (form.get("unit") or "Kapsel").strip(),
         (form.get("notes") or "").strip(),
         (form.get("url") or "").strip(),
+        *look.clean(
+            str(form.get("shape") or ""), str(form.get("color") or ""), str(form.get("color2") or "")
+        ),
     )
     if sup_id:
         db.execute(
-            "UPDATE supplements SET name=?, brand=?, unit=?, notes=?, url=? WHERE id=?",
+            "UPDATE supplements SET name=?, brand=?, unit=?, notes=?, url=?, "
+            "shape=?, color=?, color2=? WHERE id=?",
             (*values, int(sup_id)),
         )
         supplement_id = int(sup_id)
     else:
         cursor = db.execute(
-            "INSERT INTO supplements (name, brand, unit, notes, url, active, created_at) "
-            "VALUES (?, ?, ?, ?, ?, 1, ?)",
+            "INSERT INTO supplements (name, brand, unit, notes, url, shape, color, color2, active, "
+            "created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)",
             (*values, db.now().isoformat(timespec="seconds")),
         )
         supplement_id = cursor.lastrowid
@@ -509,6 +537,7 @@ async def stock_page(request: Request):
         overview=overview,
         threshold=db.get_int_setting("low_stock_days", 10),
         total_value=round(total_value, 2),
+        first_empty=services.first_empty(overview),
     )
 
 
@@ -580,7 +609,7 @@ async def package_delete(package_id: int):
 # --------------------------------------------------------------------------
 @app.get("/verlauf", response_class=HTMLResponse)
 async def history_page(request: Request, days: int = 30):
-    days = max(7, min(days, 120))
+    days = max(7, min(days, 180))
     entries = services.history(days)
     tracked = [e for e in entries if e["total"]]
     average = round(sum(e["percent"] for e in tracked) / len(tracked)) if tracked else None
@@ -589,10 +618,14 @@ async def history_page(request: Request, days: int = 30):
         "history.html",
         nav="history",
         entries=list(reversed(entries)),
-        grid=entries,
+        weeks=services.calendar_weeks(entries),
         days=days,
         average=average,
+        full_days=sum(1 for e in tracked if e["status"] == "full"),
         streak=services.streak(),
+        best_streak=services.longest_streak(),
+        pieces=services.pieces_taken(),
+        rates=services.supplement_rates(days),
     )
 
 

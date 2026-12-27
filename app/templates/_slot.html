@@ -1,33 +1,36 @@
-{# Slot-Karte mit Einnahmen; erwartet `slot` und `day` #}
+{# Ein Zeit-Slot mit seinen Einnahmen; erwartet `slot` und `day` #}
 {% from "_icons.html" import icon %}
-<section class="card slot {{ 'complete' if slot.complete }}" data-slot="{{ slot.slot_id }}">
+{% from "_pille.html" import pille %}
+{% set hour = slot.time[:2]|int %}
+<section class="slot {{ 'complete' if slot.complete }}" data-slot="{{ slot.slot_id }}">
   <header class="slot-head">
-    <div>
-      <h2>{{ slot.name }}</h2>
-      <span class="muted">{{ slot.time }} Uhr · {{ slot.done }}/{{ slot.total }}</span>
+    <span class="slot-art {{ 'morgen' if hour < 11 else 'mittag' if hour < 17 else 'abend' }}">{{ icon("sunrise" if hour < 11 else "sun" if hour < 17 else "moon", 22) }}</span>
+    <div class="grow">
+      <h3>{{ slot.name }}</h3>
+      <span class="muted">{{ slot.time }} Uhr · <span data-slot-count>{{ slot.done }}/{{ slot.total }}</span></span>
     </div>
-    <button class="btn small subtle" data-slot-done="{{ slot.slot_id }}" data-day="{{ day }}"
-            {{ 'hidden' if slot.complete }}>Alle abhaken</button>
+    <button class="btn small" type="button" data-slot-done="{{ slot.slot_id }}" data-day="{{ day }}"
+            {{ 'hidden' if slot.complete }}>{{ icon("check", 16) }}Alle nehmen</button>
     <span class="pill done" data-slot-pill {{ 'hidden' if not slot.complete }}>{{ icon("check", 14) }}Erledigt</span>
   </header>
 
   <ul class="intakes">
     {% for item in slot['items'] %}
     <li>
-      <label class="check {{ 'checked' if item.taken }}"
-             title="{{ item.supplement_name }} · {{ item.amount|amount }} {{ item.unit }}{% if item.brand %} · {{ item.brand }}{% endif %}">
+      <label class="check {{ 'checked' if item.taken }}">
         <input type="checkbox" data-intake="{{ item.id }}" {{ 'checked' if item.taken }}>
-        <span class="box"></span>
+        {{ pille(item.look, item.pieces) }}
         <span class="label">
           <span class="name">{{ item.supplement_name }}</span>
-          <span class="dose">{{ item.amount|amount }} {{ item.unit }}</span>
-          {% if item.brand %}<span class="muted vendor">{{ item.brand }}</span>{% endif %}
+          <span class="dose">{{ item.amount|amount }} {{ item.unit|unit(item.amount) }}{% if item.brand %} · {{ item.brand }}{% endif %}</span>
+          {% if item.notes %}<span class="dose note">{{ item.notes }}</span>{% endif %}
         </span>
         <span class="when muted">{% if item.taken and item.taken_at %}
           {%- if item.source == 'telegram' %}<span title="per Telegram">{{ icon("send", 13) }}</span>
           {%- elif item.source == 'nfc' %}<span title="per Pillenbox">{{ icon("nfc", 13) }}</span>
           {%- elif item.source == 'app' %}<span title="per App (Zentrale)">{{ icon("bell", 13) }}</span>{% endif -%}
           {{ item.taken_at[11:16] }}{% endif %}</span>
+        <span class="box">{{ icon("check", 20) }}</span>
       </label>
     </li>
     {% endfor %}

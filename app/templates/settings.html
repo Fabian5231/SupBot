@@ -3,13 +3,15 @@
 {% block title %}Einstellungen · SupBot{% endblock %}
 
 {% block content %}
-<header class="page-head">
+<div class="page-head">
   <h1>Einstellungen</h1>
-</header>
+  <a class="btn ghost" href="/logout">{{ icon("logout", 18) }}Abmelden</a>
+</div>
 
 {% if sent == 'ok' %}<div class="alert ok">{{ icon("check-circle") }}<div>Testnachricht verschickt.</div></div>{% endif %}
 {% if sent == 'fail' %}<div class="alert warn">{{ icon("alert") }}<div>Konnte nicht senden – Token oder Chat-ID prüfen.</div></div>{% endif %}
 
+<div class="settings-grid">
 <section class="card">
   <h2>Zeit-Slots</h2>
   <p class="muted">Jeder Slot ist ein Erinnerungszeitpunkt. Zeitzone: <code>{{ tz }}</code>, aktuell {{ now.strftime("%H:%M") }} Uhr.</p>
@@ -25,7 +27,7 @@
       </label>
       <button class="btn ghost small">Speichern</button>
       <button class="btn danger icon" formaction="/einstellungen/slot/{{ slot.id }}/loeschen"
-              formmethod="post" onclick="return confirm('Slot inkl. Einnahmen löschen?')"
+              formmethod="post" data-confirm="Slot inkl. Einnahmen löschen?"
               title="Slot löschen" aria-label="Slot löschen">{{ icon("trash", 18) }}</button>
     </form>
     {% endfor %}
@@ -50,8 +52,7 @@
     {% endif %}
   </div>
   <p class="muted">
-    Erinnert als eigener Punkt im gleichen Takt wie die Supplemente (alle {{ settings.reminder_interval_min }} Min,
-    außerhalb der Ruhezeit), bis du dein Tagesgewicht unter <a href="/gewicht">Gewicht</a> gespeichert hast.
+    Erinnert als eigener Punkt im gleichen Takt wie die Supplemente (alle {{ settings.reminder_interval_min }} Min), bis du dein Tagesgewicht unter <a href="/gewicht">Gewicht</a> gespeichert hast.
   </p>
   <form method="post" action="/einstellungen/gewicht" class="form">
     <div class="slot-row {{ 'on' if settings.weight_reminder_enabled == '1' }}">
@@ -77,9 +78,6 @@
         {% endfor %}
       </div>
     </div>
-    <p class="muted small">
-      Erinnert ab der Startzeit alle 30 Minuten, bis zur Endzeit oder bis das Gewicht eingetragen ist.
-    </p>
     <div class="actions">
       <button class="btn" type="submit">Speichern</button>
     </div>
@@ -176,8 +174,8 @@
     <li><code>/genommen</code> oder ein Codewort – alles Fällige abhaken</li>
     <li><code>/snooze</code> – 30 Minuten Ruhe</li>
   </ul>
-  <p><a class="btn ghost" href="/logout">{{ icon("logout", 18) }}Abmelden</a></p>
 </section>
+</div>
 {% endblock %}
 
 {% block scripts %}<script src="{{ static_url['nfc.js'] }}"></script>{% endblock %}

@@ -28,7 +28,10 @@ CREATE TABLE IF NOT EXISTS supplements (
     notes      TEXT    NOT NULL DEFAULT '',
     url        TEXT    NOT NULL DEFAULT '',
     active     INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT    NOT NULL
+    created_at TEXT    NOT NULL,
+    shape      TEXT    NOT NULL DEFAULT '',                   -- Aussehen, leer = automatisch (look.py)
+    color      TEXT    NOT NULL DEFAULT '',
+    color2     TEXT    NOT NULL DEFAULT ''
 );
 
 -- Welches Supplement wird in welchem Slot in welcher Menge genommen
@@ -119,6 +122,9 @@ MIGRATIONS = [
     ("intakes", "booked", "REAL"),
     ("reminders", "message_id", "INTEGER"),
     ("reminders", "zentrale_open", "INTEGER NOT NULL DEFAULT 0"),
+    ("supplements", "shape", "TEXT NOT NULL DEFAULT ''"),
+    ("supplements", "color", "TEXT NOT NULL DEFAULT ''"),
+    ("supplements", "color2", "TEXT NOT NULL DEFAULT ''"),
 ]
 
 DEFAULT_SETTINGS = {

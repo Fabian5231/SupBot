@@ -3,7 +3,10 @@
 {% block title %}Gewicht · SupBot{% endblock %}
 
 {% block content %}
-<section class="hero">
+<div class="page-head"><h1>Gewicht</h1></div>
+<div class="weight-grid">
+<div class="weight-side">
+<section class="card weight-card">
   <div class="weight-hero">
     <div>
       <span class="eyebrow">Aktuelles Gewicht</span>
@@ -13,6 +16,11 @@
     <div class="weight-trend" id="hero-trend"></div>
   </div>
   <div class="tiles" id="tiles"></div>
+  <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
+  <div class="actions">
+    <button class="btn" id="btn-photo">{{ icon("camera", 18) }}Waage fotografieren</button>
+    <button class="btn ghost" id="btn-manual">Ohne Foto</button>
+  </div>
 </section>
 
 {% if not tesseract %}
@@ -22,14 +30,6 @@
   gelesen, nur der Rückfall für andere Anzeigen ist ausgeschaltet.</div>
 </div>
 {% endif %}
-
-<section class="card">
-  <input type="file" id="photo-input" accept="image/*" capture="environment" hidden>
-  <div class="actions">
-    <button class="btn" id="btn-photo">{{ icon("camera", 18) }}Waage fotografieren</button>
-    <button class="btn ghost" id="btn-manual">Ohne Foto eintragen</button>
-  </div>
-</section>
 
 <section class="card" id="review" hidden>
   <div class="crop-stage" id="crop-stage" hidden>
@@ -67,14 +67,16 @@
   </div>
 </section>
 
+</div>
+<div class="weight-main">
 <section class="card">
-  <div class="stock-head">
+  <div class="card-head">
     <h2>Verlauf</h2>
-    <div class="range" id="range" role="group" aria-label="Zeitraum">
-      <button class="btn ghost small active" data-days="30">30 T</button>
-      <button class="btn ghost small" data-days="90">90 T</button>
-      <button class="btn ghost small" data-days="365">1 J</button>
-      <button class="btn ghost small" data-days="0">Alle</button>
+    <div class="segmented" id="range" role="group" aria-label="Zeitraum">
+      <button class="active" data-days="30">30 T</button>
+      <button data-days="90">90 T</button>
+      <button data-days="365">1 J</button>
+      <button data-days="0">Alle</button>
     </div>
   </div>
   <div class="legend" id="legend"></div>
@@ -82,14 +84,15 @@
 </section>
 
 <section class="card">
-  <div class="stock-head">
+  <div class="card-head">
     <h2>Einträge</h2>
     <span class="muted small" id="entry-count"></span>
   </div>
   <ul class="entries" id="entries"></ul>
 </section>
 
-<div class="toast" id="toast" hidden></div>
+</div>
+</div>
 {% endblock %}
 
 {% block scripts %}
