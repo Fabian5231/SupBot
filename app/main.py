@@ -27,7 +27,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import config, db, look, ocr, services, telegram, weight, zentrale
+from . import behaelter, config, db, ki, look, ocr, services, telegram, weight, zentrale
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s %(levelname)-7s %(name)s: %(message)s"
@@ -534,8 +534,20 @@ async def supplement_delete(supplement_id: int):
 # --------------------------------------------------------------------------
 # Vorrat / Packungen
 # --------------------------------------------------------------------------
+def _dose(entry: dict, container: dict | None) -> dict:
+    """Was pillen.js fuer die Dose braucht."""
+    sup = entry["supplement"]
+    size = entry["packages"][0]["units_total"] if entry["packages"] else None
+    return {
+        "id": sup["id"], "name": sup["name"], "brand": sup["brand"], "look": entry["look"], "fill": entry["fill"],
+        "packung": f"{services.fmt_amount(size)} {services.fmt_unit(sup['unit'], size)}" if size else "",
+        "container": container,
+    }
+
+
 @app.get("/vorrat", response_class=HTMLResponse)
 async def stock_page(request: Request):
+    containers = behaelter.all_containers()
     overview = services.stock_overview()
     total_value = sum(
         p["price"] or 0 for e in overview for p in e["packages"] if p["status"] != "empty"
@@ -545,10 +557,74 @@ async def stock_page(request: Request):
         "stock.html",
         nav="stock",
         overview=overview,
+        doses={e["supplement"]["id"]: _dose(e, containers.get(e["supplement"]["id"])) for e in overview},
         threshold=db.get_int_setting("low_stock_days", 10),
         total_value=round(total_value, 2),
         first_empty=services.first_empty(overview),
+        ki=ki.available(),
     )
+
+
+def _supplement(supplement_id: int) -> dict:
+    row = db.one("SELECT * FROM supplements WHERE id = ?", (supplement_id,))
+    if not row:
+        raise HTTPException(status_code=404, detail="Supplement nicht gefunden")
+    return dict(row)
+
+
+def _pack_size(supplement_id: int) -> float | None:
+    row = db.one(
+        "SELECT units_total FROM packages WHERE supplement_id = ? "
+        "ORDER BY status = 'open' DESC, id DESC LIMIT 1", (supplement_id,),
+    )
+    return row["units_total"] if row else None
+
+
+@app.get("/api/behaelter/{supplement_id}")
+async def api_container(supplement_id: int):
+    return behaelter.status(_supplement(supplement_id)["id"])
+
+
+@app.get("/api/behaelter/{supplement_id}/etikett")
+async def api_container_label(supplement_id: int):
+    label = behaelter.label_image(supplement_id)
+    if not label:
+        raise HTTPException(status_code=404, detail="Kein Etikett")
+    return Response(label, media_type="image/jpeg",
+                    headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
+@app.post("/api/behaelter/{supplement_id}/suchen")
+async def api_container_search(supplement_id: int, hint: str = Form("", max_length=200)):
+    sup = _supplement(supplement_id)
+    if not ki.available():
+        raise HTTPException(status_code=503, detail="Kein Claude-Schlüssel hinterlegt.")
+    if not behaelter.start(sup, hint=" ".join(hint.split()), count=_pack_size(supplement_id)):
+        raise HTTPException(status_code=409, detail="Die Suche läuft schon.")
+    return behaelter.status(supplement_id)
+
+
+@app.post("/api/behaelter/{supplement_id}/foto")
+async def api_container_photo(supplement_id: int, image: UploadFile = File(...)):
+    sup = _supplement(supplement_id)
+    if not ki.available():
+        raise HTTPException(status_code=503, detail="Kein Claude-Schlüssel hinterlegt.")
+    data = await image.read(behaelter.PHOTO_MAX + 1)
+    if len(data) > behaelter.PHOTO_MAX:
+        raise HTTPException(status_code=413, detail="Das Foto ist zu groß.")
+    try:
+        photo = await asyncio.to_thread(behaelter.open_photo, data)
+    except ValueError as err:
+        raise HTTPException(status_code=400, detail="Das Foto lässt sich nicht lesen.") from err
+    if not behaelter.start(sup, photo=photo, count=_pack_size(supplement_id)):
+        raise HTTPException(status_code=409, detail="Die Suche läuft schon.")
+    return behaelter.status(supplement_id)
+
+
+@app.delete("/api/behaelter/{supplement_id}")
+async def api_container_delete(supplement_id: int):
+    behaelter.remove(_supplement(supplement_id)["id"])
+    return {"ok": True}
 
 
 @app.post("/vorrat/packung")

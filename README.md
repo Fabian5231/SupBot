@@ -115,9 +115,10 @@ freigeben – dann läuft es aber unverschlüsselt, also mindestens ein starkes
   Menge und Wochentage) und Aussehen der Pille mit 3D-Vorschau. Ohne eigene
   Wahl rät `app/look.py` Form und Farbe aus Name und Einheit. Pausieren statt
   löschen erhält die Historie.
-- **Vorrat** – pro Supplement eine Dose, so voll wie der Bestand, dazu
-  Reichweite in Tagen und Verbrauch. Packungen anlegen, Bestand korrigieren,
-  Preise erfassen.
+- **Vorrat** – pro Supplement die Dose mit Etikett, dazu Füllstand, Reichweite in
+  Tagen und Verbrauch. Antippen öffnet sie groß in 3D: drehen, zoomen, Deckel
+  auf. „Im Netz suchen“ holt das echte Etikett, siehe unten. Packungen anlegen,
+  Bestand korrigieren, Preise erfassen.
 - **Gewicht** – Waage fotografieren, Rahmen über die Zahl ziehen, Wert prüfen
   und speichern. Darunter Kurve mit 7-Tage-Mittel und die Liste der Einträge.
   Gelesen wird die Anzeige direkt über ihre leuchtenden Balken, siehe
@@ -134,6 +135,23 @@ freigeben – dann läuft es aber unverschlüsselt, also mindestens ein starkes
 
 Ohne WebGL zeigt die Oberfläche einfache SVG-Pillen und einen Balken, alles
 andere funktioniert gleich. Bei „Bewegung reduzieren“ steht die 3D-Szene still.
+
+### Echte Dosen im Vorrat
+
+`app/ki.py` fragt Claude, `app/behaelter.py` baut daraus die Dose:
+
+1. Claude sucht das Produkt (Websuche) und nennt Shop-Seiten und Nährwerte.
+2. Der Server lädt die Produktfotos dieser Seiten, nur von öffentlichen
+   https-Adressen und mit Größenlimit.
+3. Claude wählt das beste Foto und misst Dose, Deckel und Etikett aus.
+4. Das Etikett wird vom Foto auf den Zylinder abgewickelt und mit Maßen und
+   Farben in der Tabelle `containers` gespeichert.
+
+Mit „Eigenes Foto“ entfallen Schritt 1 und 2. Übertragen werden nur Name, Marke,
+Einheit, Packungsgröße, Artikel-Link, Hinweis und Fotos. Der Schlüssel kommt als
+systemd-Credential `anthropic` (oder Datei in `SUPBOT_ANTHROPIC_KEY_FILE`). Ohne ihn
+bleibt das schlichte Etikett. Etiketten gehören den Herstellern und liegen nur in
+der Datenbank, nicht im Repo.
 
 ### Pillenbox mit NFC
 
@@ -313,6 +331,8 @@ sqlite3 /opt/supbot/data/supbot.db ".backup '/root/supbot-$(date +%F).db'"
 app/
   config.py      .env-Auswertung und Einstellungen
   db.py          SQLite-Schema, Verbindung, Settings-Tabelle
+  ki.py          Claude: Produkt suchen, Fotos ausmessen
+  behaelter.py   Dosen im Vorrat: Fotos laden, Etikett abwickeln, speichern
   look.py        Form und Farben der Pillen
   services.py    Tagesplan, Abhaken, Vorrat, Reichweite, Verlauf
   weight.py      Tagesgewicht speichern, Statistik, Fotos aufräumen

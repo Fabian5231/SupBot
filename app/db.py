@@ -115,6 +115,16 @@ CREATE TABLE IF NOT EXISTS weight_reminders (
     message_id    INTEGER,                                    -- letzte Telegram-Erinnerung
     zentrale_open INTEGER NOT NULL DEFAULT 0                  -- Erinnerung steht offen in der Zentrale
 );
+
+-- Aussehen der echten Dose je Supplement (behaelter.py): Masse, Farben, Etikett
+CREATE TABLE IF NOT EXISTS containers (
+    supplement_id INTEGER PRIMARY KEY REFERENCES supplements(id) ON DELETE CASCADE,
+    data          TEXT NOT NULL,
+    label         BLOB,
+    origin        TEXT NOT NULL,               -- suche | foto
+    source_url    TEXT NOT NULL DEFAULT '',
+    updated_at    TEXT NOT NULL
+);
 """
 
 # Spalten, die nach der ersten Version dazugekommen sind: (Tabelle, Spalte, Typ)

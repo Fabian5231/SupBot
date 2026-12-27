@@ -473,13 +473,50 @@ label.inline input[type="time"] { width: 116px; }
 .stock-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 400px), 1fr)); align-items: start; }
 .stock { padding: 0; overflow: hidden; }
 .stock-top { display: flex; align-items: center; gap: 8px; padding: 14px var(--pad) 10px 8px; background: var(--apricot); }
-.dose-canvas { flex: none; width: 154px; aspect-ratio: 220 / 260; touch-action: pan-y; }
+.dose-knopf { position: relative; flex: none; width: 154px; padding: 0; border: 0; border-radius: 16px; background: none; color: inherit; cursor: pointer; }
+.dose-canvas { display: block; width: 100%; aspect-ratio: 220 / 260; }
+.dose-3d { position: absolute; left: 8px; top: 4px; display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px 3px 6px; border-radius: 99px; background: color-mix(in srgb, var(--surface) 88%, transparent); color: var(--text-2); font-size: 12px; font-weight: 650; }
+.fuellstand { margin-top: 10px; background: var(--ring-track); }
+.fuellstand.ok span { background: var(--good); }
+.fuellstand.warn span { background: var(--warn); }
+.fuellstand.danger span { background: var(--danger); }
 .stock-info { min-width: 0; }
 .stock-info h2 { font-size: 21px; overflow-wrap: anywhere; }
 .stock-info h2 a { display: inline-block; vertical-align: -2px; }
 .reicht { margin: 5px 0 6px; color: var(--text-2); }
 .reicht strong { color: var(--text); font-size: 36px; font-weight: 700; line-height: 1; letter-spacing: -.045em; }
 .stock-rest { margin: 8px 0 0; }
+.dose-dialog { --pad: clamp(18px, 3vw, 28px); width: min(980px, 100vw - 24px); max-width: none; max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: var(--radius); background: var(--surface); color: var(--text); overflow: auto; overscroll-behavior: contain; }
+.dose-dialog::backdrop { background: rgb(25 20 12 / 55%); }
+.dose-dialog[open] { animation: rein .3s var(--gleit); }
+.dose-zu { position: absolute; z-index: 2; top: 10px; right: 10px; background: var(--surface-2); }
+.dose-buehne { position: relative; height: min(52dvh, 440px); background: var(--apricot); }
+.dose-buehne[hidden] { display: none; }
+.dose-buehne canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -4px; }
+.dose-buehne canvas:active { cursor: grabbing; }
+.dose-buehne .btn { position: absolute; left: 50%; bottom: 12px; translate: -50% 0; background: var(--surface); }
+.dose-seite { display: grid; justify-items: start; align-content: start; gap: 6px; padding: 20px var(--pad) 22px; }
+.dose-seite h2 { padding-right: 36px; font-size: 26px; overflow-wrap: anywhere; }
+.dose-seite p { margin: 0; }
+.dose-seite > a { display: inline-flex; align-items: center; gap: 5px; min-height: 36px; font-size: 14px; }
+#dose-werte { width: 100%; }
+.dose-werte { width: 100%; margin: 8px 0 4px; border-collapse: collapse; font-size: 14.5px; }
+.dose-werte caption { padding-bottom: 5px; color: var(--muted); font-size: 13px; text-align: left; }
+.dose-werte th { font-weight: 400; text-align: left; }
+.dose-werte td { font-weight: 650; text-align: right; white-space: nowrap; }
+.dose-werte :is(th, td) { padding: 6px 0; border-top: 1px solid var(--line); }
+.dose-ki { display: grid; gap: 10px; width: 100%; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--line); }
+.dose-ki h3 { margin: 0; }
+.dose-ki-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
+.dose-ki-knoepfe label.btn { display: inline-flex !important; color: var(--text); font-size: 15px; }
+.dose-stand { width: 100%; padding: 12px 14px; border-radius: var(--radius-sm); background: var(--soft); font-size: 14.5px; }
+.dose-stand.laeuft::before { content: ""; display: inline-block; width: 13px; height: 13px; margin-right: 9px; border: 2px solid var(--accent); border-right-color: transparent; border-radius: 50%; vertical-align: -2px; animation: kreiseln .9s linear infinite; }
+.dose-stand.fehler { background: var(--danger-soft); color: var(--danger); }
+@keyframes kreiseln { to { rotate: 1turn; } }
+@media (min-width: 800px) {
+  .dose-dialog[open] { display: grid; grid-template-columns: 1.15fr 1fr; }
+  .dose-buehne { height: auto; min-height: 560px; }
+}
 .packages { list-style: none; margin: 0; padding: 4px var(--pad); }
 .packages li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 9px 0; }
 .packages li + li { border-top: 1px solid var(--line); }

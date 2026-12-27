@@ -34,8 +34,10 @@
 {% endif %}
 <section class="card stock {{ 'inactive' if not sup.active }}">
   <div class="stock-top">
-    <canvas class="dose-canvas" data-dose data-shape="{{ entry.look.shape }}" data-color="{{ entry.look.color }}" data-color2="{{ entry.look.color2 }}"
-            data-fill="{{ entry.fill }}" data-seed="{{ sup.id }}" role="img" aria-label="Dose, zu {{ (entry.fill * 100)|round|int }} Prozent voll"></canvas>
+    <button type="button" class="dose-knopf" data-dose-auf="{{ sup.id }}" aria-label="{{ sup.name }} in 3D ansehen, zu {{ (entry.fill * 100)|round|int }} Prozent voll">
+      <canvas class="dose-canvas" id="dose-{{ sup.id }}" data-dose='{{ doses[sup.id]|tojson }}'></canvas>
+      <span class="dose-3d">{{ icon("cube", 15) }}3D</span>
+    </button>
     <div class="stock-info">
       <h2>{{ sup.name }}
         {% if sup.url %}<a href="{{ sup.url }}" target="_blank" rel="noopener" title="Artikel öffnen" aria-label="Artikel öffnen">{{ icon("external", 16) }}</a>{% endif %}</h2>
@@ -47,6 +49,7 @@
       {% else %}
       <p class="reicht"><strong>–</strong> kein Plan</p>
       {% endif %}
+      <div class="bar fuellstand {{ level }}" aria-hidden="true"><span style="width: {{ (entry.fill * 100)|round(1) }}%"></span></div>
       <p class="muted small stock-rest">{{ entry.stock|amount }} {{ sup.unit|unit(entry.stock) }} übrig{% if entry.usage %}, {{ entry.usage|amount }} pro Tag{% endif %}</p>
     </div>
   </div>
@@ -98,4 +101,32 @@
 </section>
 {% endfor %}
 </div>
+
+<dialog id="dose-dialog" class="dose-dialog" aria-labelledby="dose-name">
+  <button type="button" class="round-button dose-zu" id="dose-zu" aria-label="Schließen">{{ icon("close", 20) }}</button>
+  <div class="dose-buehne" id="dose-buehne">
+    <button type="button" class="btn ghost small" id="dose-deckel">Aufmachen</button>
+  </div>
+  <div class="dose-seite">
+    <h2 id="dose-name"></h2>
+    <p class="muted" id="dose-marke"></p>
+    <div id="dose-werte"></div>
+    <a id="dose-quelle" target="_blank" rel="noopener">Produktseite {{ icon("external", 14) }}</a>
+    {% if ki %}
+    <p class="dose-stand" id="dose-stand" role="status" hidden></p>
+    <form class="dose-ki form" id="dose-ki">
+      <h3 id="dose-ki-titel"></h3>
+      <label>Hinweis für die Suche
+        <input name="hint" maxlength="200" placeholder="z. B. Marke oder Packungsgröße" autocomplete="off">
+      </label>
+      <div class="dose-ki-knoepfe">
+        <button class="btn" type="submit">{{ icon("search", 18) }}Im Netz suchen</button>
+        <label class="btn ghost" tabindex="0">{{ icon("camera", 18) }}Eigenes Foto<input type="file" accept="image/*" hidden id="dose-foto"></label>
+      </div>
+      <p class="muted small">Claude sucht das Produkt und baut die Dose nach. Dauert bis zu einer Minute und kostet etwa 30 Cent, mit eigenem Foto etwa 2.</p>
+    </form>
+    <button type="button" class="btn ghost small" id="dose-weg">Schlichtes Etikett nehmen</button>
+    {% endif %}
+  </div>
+</dialog>
 {% endblock %}

@@ -9,6 +9,8 @@ User=supbot
 Group=supbot
 WorkingDirectory=/opt/supbot
 EnvironmentFile=/opt/supbot/.env
+# Claude-Schluessel fuer die Produktsuche im Vorrat (behaelter.py). Ohne die Zeile ist sie einfach aus.
+LoadCredential=anthropic:/etc/essen/anthropic.key
 ExecStart=/opt/supbot/.venv/bin/uvicorn app.main:app --host ${SUPBOT_HOST} --port ${SUPBOT_PORT} --workers 1
 Restart=always
 RestartSec=5

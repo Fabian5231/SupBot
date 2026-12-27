@@ -61,6 +61,18 @@ if not DATA_DIR.is_absolute():
     DATA_DIR = (BASE_DIR / DATA_DIR).resolve()
 DB_PATH = DATA_DIR / "supbot.db"
 
+
+
+def anthropic_key() -> str:
+    """Claude-Schluessel fuer die Produktsuche: systemd-Credential "anthropic" oder eine Datei. Fehlt er, ist sie aus."""
+    folder = os.environ.get("CREDENTIALS_DIRECTORY", "")
+    path = Path(folder) / "anthropic" if folder else Path(_env("SUPBOT_ANTHROPIC_KEY_FILE", "/nonexistent"))
+    try:
+        return path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return ""
+
+
 COOKIE_NAME = "supbot_session"
 COOKIE_MAX_AGE = 60 * 60 * 24 * 90  # 90 Tage
 

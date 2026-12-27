@@ -183,7 +183,6 @@ function buehne(renderer, { licht = 2.1, schatten = 0 } = {}) {
   return szene;
 }
 
-const lesen = (el) => ({ shape: el.dataset.shape, color: el.dataset.color, color2: el.dataset.color2 });
 
 // ---------------------------------------------------------------------------- Kleine Bilder
 
@@ -641,21 +640,123 @@ function wuerfel(saat) {
   return () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
 }
 
-/** elemente: <canvas data-shape data-color data-color2 data-fill="0..1" data-seed> */
-export function dosen(elemente) {
-  const B = 220;
-  const H = 260;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const renderer = neuerRenderer(document.createElement('canvas'), B, H, { dpr });
-  const kamera = new T.PerspectiveCamera(22, B / H, 0.1, 60);
-  kamera.position.set(0, 2.5, 10.9);
-  kamera.lookAt(0, 0.16, 0);
-  const szene = buehne(renderer, { licht: 1.9 });
-  const glas = new T.MeshPhysicalMaterial({ color: '#f7e3c4', roughness: 0.04, clearcoat: 1, transparent: true, opacity: 0.2, side: T.FrontSide, depthWrite: false });
-  const glasHinten = new T.MeshPhysicalMaterial({ color: '#d9b98c', roughness: 0.1, transparent: true, opacity: 0.22, side: T.BackSide, depthWrite: false });
-  const glasForm = lathe([[0, -1.5], [1.02, -1.5], [1.16, -1.42], [1.2, -1.28], [1.2, 0.78], [1.14, 0.98], [0.96, 1.12], [0.92, 1.2], [0.92, 1.34]], 64);
-  const deckelForm = lathe([[0, 1.72], [0.94, 1.72], [1.02, 1.66], [1.04, 1.58], [1.04, 1.26], [0.98, 1.22]], 64);
-  const schattenBild = (() => {
+/** Text auf hoechstens `zeilen` Zeilen umbrechen und so gross setzen, wie er passt. */
+function setzeText(g, text, x, y, breite, { groesse, zeilen = 2, schnitt = '700', schrift = 'system-ui, sans-serif', abstand = 1.12 }) {
+  let px = groesse;
+  let teile = [];
+  for (; px > groesse * 0.4; px *= 0.92) {
+    g.font = `${schnitt} ${px}px ${schrift}`;
+    teile = [''];
+    for (const wort of text.split(/\s+/)) {
+      const probe = teile[teile.length - 1] ? `${teile[teile.length - 1]} ${wort}` : wort;
+      if (g.measureText(probe).width <= breite || !teile[teile.length - 1]) teile[teile.length - 1] = probe;
+      else teile.push(wort);
+    }
+    if (teile.length <= zeilen && teile.every((t) => g.measureText(t).width <= breite)) break;
+  }
+  teile.slice(0, zeilen).forEach((t, k) => g.fillText(t, x, y + px + k * px * abstand));
+  return y + px + (Math.min(teile.length, zeilen) - 1) * px * abstand;
+}
+
+/** Rueckseite: Naehrwerte pro Tagesdosis, wie auf einer echten Packung. */
+function rueckseite(g, d, mitte, breite, H) {
+  const c = d.container;
+  const links = mitte - breite / 2;
+  g.fillStyle = c.label_text_color;
+  g.textAlign = 'left';
+  let y = setzeText(g, [c.brand, c.name].filter(Boolean).join(' '), links, H * 0.08, breite, { groesse: H * 0.07 });
+  if (c.dose) y = setzeText(g, c.dose, links, y + H * 0.02, breite, { groesse: H * 0.05, schnitt: '400', zeilen: 1 });
+  if (c.facts.length) {
+    const zeile = Math.min(H * 0.078, (H * 0.9 - y - H * 0.13) / c.facts.length);
+    y += H * 0.05;
+    g.fillRect(links, y, breite, H * 0.008);
+    setzeText(g, 'Pro Tagesdosis', links, y + H * 0.018, breite, { groesse: H * 0.042, zeilen: 1 });
+    y += H * 0.085;
+    for (const f of c.facts) {
+      g.globalAlpha = 0.35;
+      g.fillRect(links, y, breite, 2);
+      g.globalAlpha = 1;
+      g.font = `400 ${zeile * 0.62}px system-ui, sans-serif`;
+      g.textAlign = 'right';
+      g.fillText(f.amount, links + breite, y + zeile * 0.74);
+      const platz = breite - g.measureText(f.amount).width - 16;
+      g.textAlign = 'left';
+      g.fillText(f.name, links, y + zeile * 0.74, platz);
+      y += zeile;
+    }
+  }
+}
+
+/** Etikett rundherum auf eine Leinwand malen; Mitte = Vorderseite. foto: abgewickeltes Produktfoto oder null. */
+function etikettBild(leinwand, d, foto) {
+  const g = leinwand.getContext('2d');
+  const { width: W, height: H } = leinwand;
+  g.clearRect(0, 0, W, H);
+  g.textBaseline = 'alphabetic';
+  if (foto) {
+    const c = d.container;
+    g.fillStyle = c.label_color;
+    g.fillRect(0, 0, W, H);
+    const w = (W * c.label_angle) / 360;
+    if (c.label_angle >= 360) { g.drawImage(foto, 0, 0, W, H); return; }
+    const frei = W - w;
+    rueckseite(g, d, 0, frei * 0.62, H);
+    rueckseite(g, d, W, frei * 0.62, H);
+    // Foto mit weichen Seitenraendern, damit es in die Grundfarbe uebergeht
+    const f = document.createElement('canvas');
+    f.width = Math.round(w);
+    f.height = H;
+    const fg = f.getContext('2d');
+    fg.drawImage(foto, 0, 0, f.width, H);
+    fg.globalCompositeOperation = 'destination-in';
+    const v = fg.createLinearGradient(0, 0, f.width, 0);
+    v.addColorStop(0, 'rgba(0,0,0,0)');
+    v.addColorStop(0.05, '#000');
+    v.addColorStop(0.95, '#000');
+    v.addColorStop(1, 'rgba(0,0,0,0)');
+    fg.fillStyle = v;
+    fg.fillRect(0, 0, f.width, H);
+    g.drawImage(f, Math.round((W - w) / 2), 0);
+    return;
+  }
+  // Ohne Produktfoto: schlichtes Papieretikett in den Farben der Pille
+  const mitte = W / 2;
+  const breite = W * 0.56;
+  g.fillStyle = '#fffaf1';
+  g.fillRect(0, 0, W, H);
+  g.fillStyle = d.look.color;
+  g.fillRect(0, 0, W, H * 0.1);
+  g.fillRect(0, H * 0.955, W, H * 0.045);
+  g.textAlign = 'center';
+  g.fillStyle = '#7a6d5c';
+  let y = H * 0.16;
+  if (d.brand) y = setzeText(g, d.brand.toUpperCase(), mitte, y, breite, { groesse: H * 0.065, zeilen: 1, schnitt: '600' }) + H * 0.02;
+  g.fillStyle = '#26211a';
+  setzeText(g, d.name, mitte, y, breite, { groesse: H * 0.2, zeilen: 3, schrift: 'Georgia, serif', abstand: 1.02 });
+  g.fillStyle = '#7a6d5c';
+  if (d.packung) setzeText(g, d.packung, mitte, H * 0.82, breite, { groesse: H * 0.085, zeilen: 1, schnitt: '600' });
+}
+
+const DOSE_STANDARD = { height: 1.42, lid_width: 0.86, lid_height: 0.2, label_top: 0.36, label_bottom: 0.84 };
+const DOSE_R = 1.2;
+
+/** Deckel mit Riffelung. Unterkante bei y = 0. */
+function deckelForm(radius, hoehe) {
+  const f = Math.min(0.09, hoehe * 0.25);
+  const form = lathe([[0, 0], [radius * 0.98, 0], [radius, 0.03], [radius, hoehe - f], [radius - f * 0.35, hoehe - f * 0.3], [radius - f, hoehe], [0, hoehe]], 216);
+  const p = form.attributes.position;
+  for (let i = 0; i < p.count; i += 1) {
+    const y = p.getY(i);
+    const spalte = Math.floor(i / 7);
+    if (y > 0.02 && y < hoehe - f * 0.9 && spalte % 3 === 0) { p.setX(i, p.getX(i) * 0.972); p.setZ(i, p.getZ(i) * 0.972); }
+  }
+  form.computeVertexNormals();
+  return form;
+}
+
+let schattenTextur = null;
+function bodenSchatten() {
+  if (!schattenTextur) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d');
@@ -664,48 +765,89 @@ export function dosen(elemente) {
     v.addColorStop(1, 'rgba(40,26,10,0)');
     g.fillStyle = v;
     g.fillRect(0, 0, 128, 128);
-    return new T.CanvasTexture(c);
-  })();
+    schattenTextur = new T.CanvasTexture(c);
+  }
+  const m = new T.Mesh(new T.PlaneGeometry(3.4, 3.4), new T.MeshBasicMaterial({ map: schattenTextur, transparent: true, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2;
+  return m;
+}
 
-  const alle = elemente.map((canvas) => {
-    canvas.width = B * dpr;
-    canvas.height = H * dpr;
-    const aussehen = lesen(canvas);
-    const fuellung = klemme(Number(canvas.dataset.fill) || 0);
-    const r = wuerfel(Number(canvas.dataset.seed || 1) * 7919 + 13);
-    const gruppe = new T.Group();
-    const schatten = new T.Mesh(new T.PlaneGeometry(3.3, 3.3), new T.MeshBasicMaterial({ map: schattenBild, transparent: true, depthWrite: false }));
-    schatten.rotation.x = -Math.PI / 2;
-    schatten.position.y = -1.52;
-    const hinten = new T.Mesh(glasForm, glasHinten);
-    const vorn = new T.Mesh(glasForm, glas);
-    vorn.renderOrder = 5;
-    const deckel = new T.Mesh(deckelForm, lack(aussehen.color, { roughness: 0.4 }));
-    gruppe.add(schatten, hinten, vorn, deckel);
+/** Eine Dose bauen. d: Daten aus stock.html. pillenImmer: Inhalt auch bei blickdichter Dose anlegen. */
+function dose(d, { pillenImmer = false, feinheit = 1024 } = {}) {
+  const c = d.container;
+  const echt = Boolean(c && c.label);
+  const m = { ...DOSE_STANDARD, ...((c && c.shape) || {}) };
+  const R = DOSE_R;
+  const H = m.height * 2 * R;
+  const deckelH = m.lid_height * 2 * R;
+  const deckelR = m.lid_width * R;
+  const koerperH = H - deckelH;
+  const obenEtikett = Math.min(H * (1 - m.label_top), koerperH - 0.12);
+  const untenEtikett = Math.min(Math.max(H * (1 - m.label_bottom), 0.1), obenEtikett - 0.4);
+  const halsR = Math.min(deckelR * 0.93, R * 0.97);
+  const schulter = Math.min(obenEtikett + 0.04, koerperH - 0.08);
+  const form = lathe([[0, 0], [R * 0.86, 0], [R * 0.96, 0.05], [R, 0.16], [R, schulter],
+    ...bogenZu(R, schulter, halsR, koerperH - 0.04), [halsR, koerperH + deckelH * 0.6]], 72);
 
-    // Pillen in Lagen: aussen ein Kranz, innen ein paar; die Fuellhoehe folgt dem Bestand
-    const inhalt = [];
-    const pulver = aussehen.shape === 'pulver' || aussehen.shape === 'tropfen';
-    const hoehe = 2.42 * fuellung;
-    if (pulver && fuellung > 0) {
-      const saeule = new T.Mesh(lathe([[0, 0], [1.02, 0], [1.13, 0.12], [1.13, 1], [0, 1.03]], 48),
-        aussehen.shape === 'pulver' ? new T.MeshStandardMaterial({ color: aussehen.color2, roughness: 1 }) : lack(aussehen.color, { transparent: true, opacity: 0.85 }));
-      saeule.position.y = -1.46;
+  const gruppe = new T.Group();
+  const klar = echt ? c.see_through : true;
+  const farbe = echt ? c.body_color : '#f7e3c4';
+  const grund = !klar ? 1 : echt ? 0.82 : 0.2;
+  const koerper = new T.MeshPhysicalMaterial({ color: farbe, roughness: klar ? 0.06 : 0.24, clearcoat: 1, clearcoatRoughness: 0.1, transparent: grund < 1 || pillenImmer, opacity: grund, depthWrite: grund === 1 });
+  const hinten = new T.MeshPhysicalMaterial({ color: echt ? farbe : '#d9b98c', roughness: 0.2, transparent: true, opacity: klar && !echt ? 0.22 : 0.9, side: T.BackSide, depthWrite: false });
+  const vorn = new T.Mesh(form, koerper);
+  vorn.renderOrder = 5;
+  const deckel = new T.Mesh(deckelForm(deckelR, deckelH), lack(echt ? c.lid_color : d.look.color, { roughness: 0.42, clearcoat: 0.35 }));
+  deckel.position.y = koerperH;
+  gruppe.add(bodenSchatten(), new T.Mesh(form, hinten), vorn, deckel);
+
+  // Etikett: eigener Mantel knapp vor der Dose. Papieretikett reicht nur vorn herum, ein echtes ganz.
+  const hoehe = obenEtikett - untenEtikett;
+  const winkel = echt ? TAU : TAU * 0.56;
+  const leinwand = document.createElement('canvas');
+  leinwand.width = feinheit * (echt ? 2 : 1);
+  leinwand.height = Math.max(64, Math.round((leinwand.width * hoehe) / (winkel * R)));
+  etikettBild(leinwand, d, null);
+  const bild = new T.CanvasTexture(leinwand);
+  bild.colorSpace = T.SRGBColorSpace;
+  bild.anisotropy = 8;
+  const papier = new T.MeshPhysicalMaterial({ map: bild, emissive: '#ffffff', emissiveMap: bild, emissiveIntensity: 0.3, roughness: 0.5, clearcoat: 0.25, clearcoatRoughness: 0.4, transparent: pillenImmer });
+  const mantel = new T.LatheGeometry([new T.Vector2(R * 1.006, 0), new T.Vector2(R * 1.006, hoehe)], 96, -winkel / 2, winkel);
+  const etikett = new T.Mesh(mantel, papier);
+  etikett.position.y = untenEtikett;
+  etikett.renderOrder = 6;
+  gruppe.add(etikett);
+  const bereit = !echt ? Promise.resolve() : new Promise((fertig) => {
+    const foto = new Image();
+    foto.onload = () => { etikettBild(leinwand, d, foto); bild.needsUpdate = true; fertig(); };
+    foto.onerror = fertig;
+    foto.src = c.label;
+  });
+
+  // Pillen in Lagen: aussen ein Kranz, innen ein paar; die Fuellhoehe folgt dem Bestand
+  const inhalt = [];
+  const fuellung = klemme(d.fill || 0);
+  const r = wuerfel((d.id || 1) * 7919 + 13);
+  if (fuellung > 0 && (klar || pillenImmer)) {
+    const voll = (schulter - 0.1) * fuellung;
+    if (d.look.shape === 'pulver' || d.look.shape === 'tropfen') {
+      const saeule = new T.Mesh(lathe([[0, 0], [R * 0.85, 0], [R * 0.94, 0.12], [R * 0.94, 1], [0, 1.03]], 48),
+        d.look.shape === 'pulver' ? new T.MeshStandardMaterial({ color: d.look.color2, roughness: 1 }) : lack(d.look.color, { transparent: true, opacity: 0.85 }));
+      saeule.position.y = 0.05;
       gruppe.add(saeule);
-      inhalt.push({ saeule, hoehe });
+      inhalt.push({ saeule, hoehe: voll });
     } else {
-      const vorlage = pille(aussehen, { schatten: false });
-      const lagen = Math.max(fuellung > 0 ? 1 : 0, Math.round(hoehe / 0.27));
+      const vorlage = pille(d.look, { schatten: false });
+      const lagen = Math.max(1, Math.round(voll / 0.27));
       for (let l = 0; l < lagen; l += 1) {
-        const letzte = l === lagen - 1;
         for (let i = 0; i < 11; i += 1) {
-          if (letzte && r() < 0.3) continue;
+          if (l === lagen - 1 && r() < 0.3) continue;
           const kranz = i < 8;
           const w = ((i + r() * 0.5 + (l % 2) / 2) / (kranz ? 8 : 3)) * TAU;
-          const radius = kranz ? 0.86 : 0.4;
+          const radius = kranz ? 0.84 : 0.4;
           const p = vorlage.clone();
           p.scale.setScalar(0.42);
-          p.position.set(Math.cos(w) * radius, -1.3 + l * 0.27 + r() * 0.07, Math.sin(w) * radius);
+          p.position.set(Math.cos(w) * radius, 0.22 + l * 0.27 + r() * 0.07, Math.sin(w) * radius);
           // Kranz: liegt am Glas entlang und leicht gekippt, so stoesst nichts durch
           p.rotation.order = 'YXZ';
           p.rotation.set(Math.PI / 2 + (r() - 0.5) * 0.5, kranz ? -w : r() * TAU, (r() - 0.5) * 0.4);
@@ -714,42 +856,79 @@ export function dosen(elemente) {
         }
       }
     }
-    gruppe.visible = false;
-    szene.add(gruppe);
-    return { canvas, stift: canvas.getContext('2d'), gruppe, inhalt, deckel, t: 0, dreh: 0, soll: 0, gesehen: false };
+  }
+  return { gruppe, deckel, koerper, hinten, papier, bild, inhalt, bereit, grund, H, koerperH, blickdicht: !klar };
+}
+
+/** Schulter: weicher Uebergang vom Koerper zum Hals. */
+function bogenZu(r1, y1, r2, y2, schritte = 14) {
+  return Array.from({ length: schritte }, (_, i) => {
+    const w = ((i + 1) / schritte) * (Math.PI / 2);
+    return [r2 + (r1 - r2) * Math.cos(w), y1 + (y2 - y1) * Math.sin(w)];
   });
+}
+
+/** Einzug: Pillen fallen, Deckel dreht sich zu. t in Sekunden, fertig nach DOSE_DAUER. */
+const DOSE_DAUER = 1.35;
+function doseStellen(x, t) {
+  for (const i of x.inhalt) {
+    if (i.saeule) { i.saeule.scale.set(1, Math.max(0.001, i.hoehe * ausrollen(t / 1.1)), 1); continue; }
+    const k = klemme((t - i.start) / 0.42);
+    const fall = k < 0.78 ? 1 - (k / 0.78) ** 2 : 0.09 * Math.sin(((k - 0.78) / 0.22) * Math.PI);
+    i.p.position.y = i.y + fall * (x.koerperH - 0.3 - i.y);
+    i.p.visible = k > 0;
+  }
+  const zu = ausrollen((t - 0.75) / 0.55);
+  x.deckel.position.y = x.koerperH + (1 - zu) * 0.35;
+  x.deckel.rotation.y = (1 - zu) * 2.4;
+}
+
+/** elemente: <canvas data-dose='{"id","name","brand","packung","look","fill","container"}'> aus stock.html */
+export function dosen(elemente) {
+  const B = 220;
+  const H = 260;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const renderer = neuerRenderer(document.createElement('canvas'), B, H, { dpr });
+  const kamera = new T.PerspectiveCamera(22, B / H, 0.1, 60);
+  kamera.position.set(0, 1.9, 11);
+  kamera.lookAt(0, 0, 0);
+  const szene = buehne(renderer, { licht: 1.9 });
+
+  function neu(d) {
+    if (d.x) wegwerfen(d.x.gruppe);
+    d.x = dose(JSON.parse(d.canvas.dataset.dose));
+    const s = Math.min(3.5 / d.x.H, 1.06);
+    d.x.gruppe.scale.setScalar(s);
+    d.x.gruppe.position.y = (-d.x.H * s) / 2;
+    d.x.gruppe.visible = false;
+    szene.add(d.x.gruppe);
+    d.t = 0;
+    d.bereit = false;
+    const mein = d.x;
+    mein.bereit.then(() => { if (d.x === mein) { d.bereit = true; zeigen(d); } });
+  }
 
   function malen(d) {
-    for (const x of d.inhalt) {
-      if (x.saeule) { x.saeule.scale.set(1, Math.max(0.001, x.hoehe * ausrollen(d.t / 1.1)), 1); continue; }
-      const k = klemme((d.t - x.start) / 0.42);
-      const fall = k < 0.78 ? 1 - (k / 0.78) ** 2 : 0.09 * Math.sin(((k - 0.78) / 0.22) * Math.PI);
-      x.p.position.y = x.y + fall * (1.1 - x.y);
-      x.p.visible = k > 0;
-    }
-    const zu = klemme((d.t - 0.95) / 0.35);
-    d.deckel.position.y = (1 - ausrollen(zu)) * 0.3;
-    d.deckel.rotation.y = (1 - ausrollen(zu)) * 2;
-    d.gruppe.rotation.y = d.dreh;
-    d.gruppe.visible = true;
+    doseStellen(d.x, d.t);
+    d.x.gruppe.rotation.y = d.dreh + (1 - ausrollen(d.t / DOSE_DAUER)) * -1.5;
+    d.x.gruppe.visible = true;
     renderer.render(szene, kamera);
-    d.gruppe.visible = false;
+    d.x.gruppe.visible = false;
     d.stift.clearRect(0, 0, d.canvas.width, d.canvas.height);
     d.stift.drawImage(renderer.domElement, 0, 0);
   }
 
   let laeuft = false;
   let vorher = 0;
-  const DAUER = 1.35;
   function bild(jetzt) {
     const dt = Math.min(0.05, (jetzt - vorher) / 1000);
     vorher = jetzt;
     let offen = false;
     for (const d of alle) {
-      if (!d.gesehen) continue;
+      if (!d.gesehen || !d.bereit) continue;
       const dreht = Math.abs(d.soll - d.dreh) > 0.004;
-      if (d.t >= DAUER && !dreht) continue;
-      d.t = Math.min(DAUER, d.t + dt);
+      if (d.t >= DOSE_DAUER && !dreht) continue;
+      d.t = Math.min(DOSE_DAUER, d.t + dt);
       d.dreh = misch(d.dreh, d.soll, 1 - Math.exp(-7 * dt));
       malen(d);
       offen = true;
@@ -758,24 +937,174 @@ export function dosen(elemente) {
     else laeuft = false;
   }
   const wecken = () => { if (!laeuft) { laeuft = true; vorher = performance.now(); requestAnimationFrame(bild); } };
+  const zeigen = (d) => {
+    if (!d.gesehen || !d.bereit) return;
+    if (ruhig()) { d.t = DOSE_DAUER; malen(d); }
+    wecken();
+  };
+  const alle = elemente.map((canvas) => {
+    canvas.width = B * dpr;
+    canvas.height = H * dpr;
+    const d = { canvas, stift: canvas.getContext('2d'), x: null, t: 0, dreh: 0, soll: 0, gesehen: false, bereit: false };
+    neu(d);
+    return d;
+  });
   const waechter = new IntersectionObserver((eintraege) => {
     for (const e of eintraege) {
       const d = alle.find((x) => x.canvas === e.target);
-      if (!e.isIntersecting || d.gesehen) continue;
-      d.gesehen = true;
-      if (ruhig()) { d.t = DAUER; malen(d); }
-      wecken();
+      if (e.isIntersecting && !d.gesehen) { d.gesehen = true; zeigen(d); }
     }
   }, { threshold: 0.2 });
   for (const d of alle) {
     waechter.observe(d.canvas);
     d.canvas.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse') return;
       const k = d.canvas.getBoundingClientRect();
-      d.soll = ((e.clientX - k.left) / k.width - 0.5) * 2.6;
+      d.soll = ((e.clientX - k.left) / k.width - 0.5) * 2.2;
       wecken();
     });
     d.canvas.addEventListener('pointerleave', () => { d.soll = 0; wecken(); });
   }
+  /** Nach einer neuen Suche: data-dose hat sich geaendert, Dose neu bauen. */
+  return { erneuern: (canvas) => { const d = alle.find((x) => x.canvas === canvas); if (d) neu(d); } };
+}
+
+// ---------------------------------------------------------------------------- Grosse Ansicht
+
+/** Eine Dose zum Drehen, Kippen, Zoomen und Aufmachen. Rueckgabe: { setzen, oeffnen, ende } */
+export function ansicht(canvas, daten) {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let renderer = neuerRenderer(canvas, canvas.clientWidth, canvas.clientHeight, { dpr });
+  const szene = buehne(renderer, { licht: 2 });
+  const kamera = new T.PerspectiveCamera(24, canvas.clientWidth / canvas.clientHeight, 0.1, 80);
+  const halter = new T.Group();
+  szene.add(halter);
+  let x = null;
+  let t = 0;
+  let dreh = -0.5;
+  let schwung = 0;
+  let kipp = 0.14;
+  let zoom = 1;
+  let offen = 0;
+  let offenSoll = 0;
+  let beruehrt = false;
+  let laeuft = false;
+  let vorher = 0;
+
+  function setzen(d) {
+    if (x) wegwerfen(x.gruppe);
+    x = dose(d, { pillenImmer: true, feinheit: 2048 });
+    x.gruppe.scale.setScalar(3.6 / x.H);
+    x.gruppe.position.y = -1.8;
+    halter.add(x.gruppe);
+    x.gruppe.visible = false;
+    t = ruhig() ? DOSE_DAUER : 0;
+    dreh = ruhig() ? 0 : -1.6;
+    beruehrt = false;
+    const mein = x;
+    mein.bereit.then(() => { if (x === mein) { mein.gruppe.visible = true; wecken(); } });
+  }
+
+  function malen() {
+    doseStellen(x, t);
+    // Aufmachen: Deckel dreht sich hoch und kippt zur Seite, die Dose wird glasig, die Kamera schaut von oben
+    const auf = offen * offen * (3 - 2 * offen);
+    if (auf > 0) {
+      x.deckel.position.set(auf * auf * 1.05, x.koerperH + Math.sin(Math.min(1, auf * 1.2) * Math.PI * 0.62) * 1.1, 0);
+      x.deckel.rotation.set(0, auf * 5, -auf * auf * 0.75);
+    } else { x.deckel.position.x = 0; x.deckel.rotation.z = 0; }
+    x.koerper.opacity = misch(x.grund, Math.min(x.grund, 0.24), auf);
+    x.koerper.depthWrite = x.koerper.opacity > 0.99;
+    x.hinten.opacity = misch(x.blickdicht ? 1 : 0.3, 0.3, auf);
+    x.papier.opacity = misch(1, 0.16, auf);
+    for (const i of x.inhalt) if (i.p) i.p.visible = i.p.visible && (auf > 0.02 || !x.blickdicht);
+    halter.rotation.y = dreh;
+    const w = misch(kipp, Math.max(kipp, 0.62), auf);
+    const weit = (Math.max(1, 0.82 / kamera.aspect) * misch(11, 13.4, auf)) / zoom;
+    kamera.position.set(0, Math.sin(w) * weit, Math.cos(w) * weit);
+    kamera.lookAt(0, misch(-0.2, 0.15, auf), 0);
+    renderer.render(szene, kamera);
+  }
+  function bild(jetzt) {
+    if (!renderer) return;
+    const dt = Math.min(0.05, (jetzt - vorher) / 1000);
+    vorher = jetzt;
+    t = Math.min(DOSE_DAUER, t + dt);
+    // Bis zur ersten Beruehrung dreht sie sich nach vorn und pendelt dort sanft
+    if (!beruehrt && !ruhig()) dreh = misch(dreh, Math.sin(jetzt / 2600) * 0.45, 1 - Math.exp(-2.2 * dt));
+    else { dreh += schwung * dt; schwung *= Math.exp(-2.6 * dt); }
+    offen = ruhig() ? offenSoll : klemme(offen + Math.sign(offenSoll - offen) * Math.min(Math.abs(offenSoll - offen), dt / 0.9));
+    malen();
+    const ruht = t >= DOSE_DAUER && offen === offenSoll && Math.abs(schwung) < 0.01 && (beruehrt || ruhig());
+    if (ruht || document.hidden) laeuft = false;
+    else requestAnimationFrame(bild);
+  }
+  function wecken() {
+    if (laeuft || !renderer) return;
+    laeuft = true;
+    vorher = performance.now();
+    requestAnimationFrame(bild);
+  }
+
+  const finger = new Map();
+  let abstand = 0;
+  let weg = 0;
+  const oeffnen = (soll = offenSoll ? 0 : 1) => { offenSoll = soll; canvas.dispatchEvent(new CustomEvent('dose', { detail: Boolean(soll) })); wecken(); };
+  const zoomen = (faktor) => { zoom = klemme(zoom * faktor, 0.8, 2.6); wecken(); };
+  const lauscher = {
+    pointerdown(e) { canvas.setPointerCapture(e.pointerId); finger.set(e.pointerId, [e.clientX, e.clientY]); abstand = 0; if (finger.size === 1) weg = 0; beruehrt = true; schwung = 0; },
+    pointermove(e) {
+      const alt = finger.get(e.pointerId);
+      if (!alt) return;
+      const dx = e.clientX - alt[0];
+      const dy = e.clientY - alt[1];
+      finger.set(e.pointerId, [e.clientX, e.clientY]);
+      weg += Math.abs(dx) + Math.abs(dy);
+      if (finger.size === 2) {
+        const [a, b] = [...finger.values()];
+        const neu = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (abstand) zoomen(neu / abstand);
+        abstand = neu;
+        return;
+      }
+      dreh += dx * 0.011;
+      schwung = klemme(dx * 0.4, -5, 5);
+      kipp = klemme(kipp + dy * 0.006, -0.12, 1.15);
+      wecken();
+    },
+    pointerup(e) { if (finger.delete(e.pointerId) && !finger.size && weg < 7) oeffnen(); },
+    pointercancel(e) { finger.delete(e.pointerId); },
+    wheel(e) { e.preventDefault(); zoomen(Math.exp(-e.deltaY * 0.0012)); },
+    keydown(e) {
+      const schritt = { ArrowLeft: -0.3, ArrowRight: 0.3 }[e.key];
+      if (schritt) { beruehrt = true; dreh += schritt; wecken(); e.preventDefault(); }
+      if (e.key === 'Enter' || e.key === ' ') { oeffnen(); e.preventDefault(); }
+    },
+  };
+  for (const [name, f] of Object.entries(lauscher)) canvas.addEventListener(name, f, { passive: false });
+  const groesse = new ResizeObserver(() => {
+    if (!renderer || !canvas.clientWidth) return;
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    kamera.aspect = canvas.clientWidth / canvas.clientHeight;
+    kamera.updateProjectionMatrix();
+    wecken();
+  });
+  groesse.observe(canvas);
+  document.addEventListener('visibilitychange', wecken);
+  setzen(daten);
+  return {
+    setzen,
+    oeffnen,
+    ende() {
+      groesse.disconnect();
+      document.removeEventListener('visibilitychange', wecken);
+      for (const [name, f] of Object.entries(lauscher)) canvas.removeEventListener(name, f);
+      wegwerfen(x.gruppe);
+      renderer.dispose();
+      renderer.forceContextLoss();
+      renderer = null;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------- Vorschau im Formular

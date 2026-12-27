@@ -331,7 +331,165 @@
   function startJars() {
     var jars = document.querySelectorAll("[data-dose]");
     if (!jars.length) return Promise.resolve();
-    return import("pillen").then(function (m) { m.dosen(Array.prototype.slice.call(jars)); });
+    jarDialog();
+    return import("pillen").then(function (m) { pillen = m; regal = m.dosen(Array.prototype.slice.call(jars)); });
+  }
+
+  // ------------------------------------------------------------ Dose im Grossformat, Produktsuche per KI
+  var pillen = null, regal = null;
+
+  function jarDialog() {
+    var dialog = $("dose-dialog"), form = $("dose-ki"), stand = $("dose-stand");
+    var view = null, canvas = null, card = null, data = null, timer = null;
+    var url = function () { return "/api/behaelter/" + data.id; };
+
+    function say(text, cls) {
+      if (!stand) return;
+      stand.hidden = !text;
+      stand.textContent = text || "";
+      stand.className = "dose-stand" + (cls ? " " + cls : "");
+      if (text) stand.scrollIntoView({ block: "nearest" });
+    }
+
+    function cell(row, tag, text) { var el = document.createElement(tag); el.textContent = text; row.appendChild(el); }
+
+    function fill() {
+      var c = data.container, box = $("dose-werte");
+      $("dose-name").textContent = data.name;
+      $("dose-marke").textContent = [data.brand || (c && c.brand), data.packung, c && c.dose].filter(Boolean).join(" · ");
+      box.textContent = "";
+      if (c && c.facts.length) {
+        var table = document.createElement("table");
+        table.className = "dose-werte";
+        table.createCaption().textContent = "Pro Tagesdosis laut " + (c.origin === "foto" ? "Foto" : "Produktseite");
+        c.facts.forEach(function (f) { var row = table.insertRow(); cell(row, "th", f.name); cell(row, "td", f.amount); });
+        box.appendChild(table);
+      }
+      var link = $("dose-quelle");
+      link.hidden = !(c && /^https:\/\//.test(c.source_url));
+      if (!link.hidden) link.href = c.source_url;
+      if (form) {
+        $("dose-ki-titel").textContent = c ? "Nicht deine Dose?" : "Echtes Etikett holen";
+        $("dose-weg").hidden = !c;
+      }
+    }
+
+    function show() {
+      if (!pillen) return;
+      try {
+        canvas = document.createElement("canvas");
+        canvas.tabIndex = 0;
+        canvas.setAttribute("role", "img");
+        canvas.setAttribute("aria-label", "3D-Ansicht. Ziehen dreht, Antippen öffnet den Deckel.");
+        canvas.addEventListener("dose", function (event) { $("dose-deckel").textContent = event.detail ? "Zumachen" : "Aufmachen"; });
+        $("dose-buehne").prepend(canvas);
+        view = pillen.ansicht(canvas, data);
+      } catch (err) { console.warn("3D nicht verfügbar:", err); canvas.remove(); view = null; }
+      $("dose-buehne").hidden = !view;
+      $("dose-deckel").textContent = "Aufmachen";
+    }
+
+    function busy(on) { if (form) form.querySelectorAll("button, input").forEach(function (el) { el.disabled = on; }); }
+
+    // Neues Ergebnis in Karte und Ansicht uebernehmen
+    function apply(container) {
+      data.container = container;
+      card.dataset.dose = JSON.stringify(data);
+      if (regal) regal.erneuern(card);
+      if (view) view.setzen(data);
+      fill();
+    }
+
+    function answer(r) {
+      return r.json().catch(function () { return {}; }).then(function (body) {
+        if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Das hat nicht geklappt.");
+        return body;
+      });
+    }
+
+    function follow(state) {
+      clearTimeout(timer);
+      if (state.running) {
+        busy(true);
+        say(state.step + " …", "laeuft");
+        var id = data.id;
+        timer = setTimeout(function () {
+          fetch(url()).then(answer).then(function (next) {
+            if (!dialog.open || data.id !== id) return;
+            follow(next);
+            if (!next.running && !next.error) { apply(next.container); say("Fertig. So sieht deine Dose aus."); buzz(20); }
+          }).catch(function () { timer = setTimeout(function () { if (dialog.open) follow(state); }, 4000); });
+        }, 1500);
+        return;
+      }
+      busy(false);
+      say(state.error, state.error ? "fehler" : "");
+    }
+
+    // Handyfotos sind zu gross fuer nginx (1 MB); 2000 px reichen fuer ein scharfes Etikett
+    function shrink(file) {
+      return createImageBitmap(file).then(function (bitmap) {
+        var scale = Math.min(1, 2000 / Math.max(bitmap.width, bitmap.height)), c = document.createElement("canvas");
+        c.width = Math.round(bitmap.width * scale);
+        c.height = Math.round(bitmap.height * scale);
+        c.getContext("2d").drawImage(bitmap, 0, 0, c.width, c.height);
+        return new Promise(function (resolve, reject) {
+          (function attempt(quality) {
+            c.toBlob(function (blob) {
+              if (!blob) reject(new Error("toBlob"));
+              else if (blob.size > 950000 && quality > 0.35) attempt(quality - 0.12);
+              else resolve(blob);
+            }, "image/jpeg", quality);
+          })(0.86);
+        });
+      });
+    }
+
+    function send(path, body) {
+      busy(true);
+      fetch(url() + path, { method: "POST", body: body }).then(answer).then(follow)
+        .catch(function (err) { busy(false); say(err.message, "fehler"); });
+    }
+
+    document.querySelectorAll("[data-dose-auf]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        card = button.querySelector("canvas");
+        data = JSON.parse(card.dataset.dose);
+        if (form) form.reset();
+        say("");
+        busy(false);
+        fill();
+        dialog.showModal();
+        dialog.scrollTop = 0;
+        show();
+        if (form) fetch(url()).then(answer).then(function (state) { if (dialog.open && state.running) follow(state); }).catch(function () {});
+      });
+    });
+    dialog.addEventListener("close", function () {
+      clearTimeout(timer);
+      if (view) view.ende();
+      if (canvas) canvas.remove();
+      view = canvas = null;
+    });
+    dialog.addEventListener("click", function (event) { if (event.target === dialog) dialog.close(); });
+    $("dose-zu").addEventListener("click", function () { dialog.close(); });
+    $("dose-deckel").addEventListener("click", function () { if (view) view.oeffnen(); });
+    if (!form) return;
+    form.addEventListener("submit", function (event) { event.preventDefault(); send("/suchen", new FormData(form)); });
+    $("dose-foto").addEventListener("change", function () {
+      if (!this.files.length) return;
+      busy(true);
+      say("Foto wird vorbereitet …", "laeuft");
+      shrink(this.files[0]).then(function (blob) {
+        var body = new FormData();
+        body.append("image", blob, "dose.jpg");
+        send("/foto", body);
+      }).catch(function () { busy(false); say("Das Foto lässt sich nicht lesen.", "fehler"); });
+      this.value = "";
+    });
+    $("dose-weg").addEventListener("click", function () {
+      fetch(url(), { method: "DELETE" }).then(answer).then(function () { apply(null); say(""); }).catch(function (err) { say(err.message, "fehler"); });
+    });
   }
 
   function startPreview() {
